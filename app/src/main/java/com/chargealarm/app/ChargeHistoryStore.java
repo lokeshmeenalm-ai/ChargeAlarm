@@ -35,6 +35,33 @@ public class ChargeHistoryStore {
         } catch (Exception ignored) {}
     }
 
+    public void clear() {
+        prefs.edit().remove("sessions").apply();
+    }
+
+    public int count() {
+        try {
+            return new JSONArray(prefs.getString("sessions", "[]")).length();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public int averageGain() {
+        try {
+            JSONArray arr = new JSONArray(prefs.getString("sessions", "[]"));
+            if (arr.length() == 0) return 0;
+            int total = 0;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                total += Math.max(0, o.getInt("ep") - o.getInt("sp"));
+            }
+            return Math.round((float) total / arr.length());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     public List<String> formatted() {
         List<String> list = new ArrayList<>();
         SimpleDateFormat sdf = new SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault());
@@ -43,8 +70,12 @@ public class ChargeHistoryStore {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
                 long mins = Math.max(0, (o.getLong("end") - o.getLong("start")) / 60000);
+                int sp = o.getInt("sp");
+                int ep = o.getInt("ep");
+                int gain = ep - sp;
+                String gainStr = gain >= 0 ? ("+" + gain + "%") : (gain + "%");
                 list.add(sdf.format(new Date(o.getLong("start"))) + "  •  "
-                        + o.getInt("sp") + "% → " + o.getInt("ep") + "%  •  " + mins + " min");
+                        + sp + "% → " + ep + "% (" + gainStr + ")  •  " + mins + " min");
             }
         } catch (Exception ignored) {}
         return list;

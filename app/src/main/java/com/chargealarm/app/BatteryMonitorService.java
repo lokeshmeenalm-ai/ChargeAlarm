@@ -15,6 +15,8 @@ import android.os.IBinder;
 
 import androidx.core.app.NotificationCompat;
 
+import java.util.Locale;
+
 public class BatteryMonitorService extends Service {
 
     public static final String ACTION_START = "ACTION_START";
@@ -68,6 +70,7 @@ public class BatteryMonitorService extends Service {
         BatteryInfo b = BatteryInfo.read(this);
         sessionStart = System.currentTimeMillis();
         sessionStartPct = b.percent;
+        prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, true).apply();
         if (!registered) {
             registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             registered = true;
@@ -76,6 +79,7 @@ public class BatteryMonitorService extends Service {
     }
 
     private void stopMonitoring(boolean saveHistory) {
+        prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
         if (saveHistory && sessionStart > 0) {
             history.addSession(sessionStart, System.currentTimeMillis(),
                     sessionStartPct, BatteryInfo.read(this).percent);
@@ -86,6 +90,16 @@ public class BatteryMonitorService extends Service {
         }
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
+    }
+
+    @Override
+    public void onDestroy() {
+        prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
+        if (registered) {
+            try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
+            registered = false;
+        }
+        super.onDestroy();
     }
 
     private void handle(Intent intent) {
@@ -126,9 +140,13 @@ public class BatteryMonitorService extends Service {
     }
 
     private void fireAlarm(int value, String type) {
+        boolean isCritical = "theft".equals(type) || "temp".equals(type);
+        boolean quiet = !isCritical && Prefs.isQuietNow(this);
+
         Intent alarmIntent = new Intent(this, AlarmActivity.class);
         alarmIntent.putExtra("percent", value);
         alarmIntent.putExtra("type", type);
+        alarmIntent.putExtra("quiet", quiet);
         alarmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
         PendingIntent pi = PendingIntent.getActivity(this, type.hashCode(), alarmIntent,
@@ -138,7 +156,7 @@ public class BatteryMonitorService extends Service {
         Notification n = new NotificationCompat.Builder(this, CH_ALARM)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
-                .setContentText("बंद करने के लिए tap करें")
+                .setContentText(quiet ? "Quiet mode • बंद करने के लिए tap करें" : "बंद करने के लिए tap करें")
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setFullScreenIntent(pi, true)
@@ -153,12 +171,13 @@ public class BatteryMonitorService extends Service {
 
     static String titleFor(String type, int value) {
         switch (type) {
-            case "full": return "Battery 100% full हो गई";
-            case "over": return value + "% — overcharge हो रहा है";
-            case "temp": return "Battery गरम: " + value + "°C";
-            case "low": return "Low battery: " + value + "%";
-            case "theft": return "Charger निकाला गया!";
-            default: return value + "% charge हो गया";
+            case "full": return "Battery 100% Full";
+            case "over": return value + "% — Overcharging";
+            case "temp": return "Overheat Alert: " + value + "°C";
+            case "low": return "Low Battery: " + value + "%";
+            case "theft": return "Charger Unplugged!";
+            case "test": return "Test Alarm (" + value + "%)";
+            default: return value + "% Target Reached";
         }
     }
 
@@ -167,13 +186,15 @@ public class BatteryMonitorService extends Service {
                 new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        String text = "Battery " + b.percent + "%  •  " + b.temperatureC + "°C";
-        int eta = b.estimatedMinutesToTarget(prefs.getInt(Prefs.TARGET_PERCENT, 80));
-        if (eta > 0) text += "  •  ~" + eta + " min to target";
+        int target = prefs.getInt(Prefs.TARGET_PERCENT, 80);
+        String text = String.format(Locale.US, "%d%% • %.1f°C • Target %d%%",
+                b.percent, b.temperatureExactC, target);
+        int eta = b.estimatedMinutesToTarget(target);
+        if (eta > 0) text += " • ~" + eta + "m left";
 
         return new NotificationCompat.Builder(this, CH_MONITOR)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(b.charging ? "Charging monitor चालू है" : "Battery monitor चालू है")
+                .setContentTitle(b.charging ? "⚡ Charging Guard Active" : "Battery Guard Active")
                 .setContentText(text)
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)

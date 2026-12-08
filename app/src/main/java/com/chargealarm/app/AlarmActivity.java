@@ -1,10 +1,14 @@
 package com.chargealarm.app;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
@@ -18,19 +22,28 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.speech.tts.TextToSpeech;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.WindowManager;
-import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+
+import com.google.android.material.button.MaterialButton;
+
+import java.util.Locale;
 
 public class AlarmActivity extends AppCompatActivity {
 
     private MediaPlayer player;
     private Vibrator vibrator;
     private CameraManager cameraManager;
+    private TextToSpeech tts;
     private String cameraId;
     private boolean torchOn;
     private float volume = 0.2f;
@@ -40,6 +53,7 @@ public class AlarmActivity extends AppCompatActivity {
 
     private int value;
     private String type;
+    private boolean quietMode;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -49,9 +63,13 @@ public class AlarmActivity extends AppCompatActivity {
 
         value = getIntent().getIntExtra("percent", 100);
         type = getIntent().getStringExtra("type");
+        quietMode = getIntent().getBooleanExtra("quiet", false);
         if (type == null) type = "charge";
 
-        startAlarmSound();
+        if (!quietMode) {
+            startAlarmSound();
+            startVoiceAnnouncement();
+        }
         startVibration();
         startFlashlight();
         scheduleAutoStop();
@@ -71,57 +89,166 @@ public class AlarmActivity extends AppCompatActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
     private void buildUi() {
+        boolean danger = "temp".equals(type) || "theft".equals(type) || "low".equals(type);
+        int topColor = danger ? 0xFF3B0A14 : 0xFF0A192F;
+        int bottomColor = 0xFF070B14;
+        int accent = danger ? 0xFFEF4444 : 0xFF10B981;
+
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{topColor, bottomColor});
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
-        root.setPadding(50, 50, 50, 50);
-        root.setBackgroundColor("temp".equals(type) || "theft".equals(type) ? 0xFFDC2626 : 0xFF2563EB);
+        root.setPadding(dp(28), dp(40), dp(28), dp(40));
+        root.setBackground(bg);
+
+        // Animated glowing badge circle
+        FrameLayout ringWrap = new FrameLayout(this);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(180), dp(180));
+        rlp.bottomMargin = dp(28);
+        ringWrap.setLayoutParams(rlp);
+
+        TextView pulseRing = new TextView(this);
+        GradientDrawable pulseBg = new GradientDrawable();
+        pulseBg.setShape(GradientDrawable.OVAL);
+        pulseBg.setColor((accent & 0x00FFFFFF) | 0x33000000);
+        pulseRing.setBackground(pulseBg);
+        ringWrap.addView(pulseRing, new FrameLayout.LayoutParams(dp(180), dp(180), Gravity.CENTER));
+
+        ObjectAnimator sx = ObjectAnimator.ofFloat(pulseRing, "scaleX", 0.9f, 1.15f);
+        sx.setDuration(900);
+        sx.setRepeatCount(ValueAnimator.INFINITE);
+        sx.setRepeatMode(ValueAnimator.REVERSE);
+        sx.start();
+        ObjectAnimator sy = ObjectAnimator.ofFloat(pulseRing, "scaleY", 0.9f, 1.15f);
+        sy.setDuration(900);
+        sy.setRepeatCount(ValueAnimator.INFINITE);
+        sy.setRepeatMode(ValueAnimator.REVERSE);
+        sy.start();
+
+        TextView badge = new TextView(this);
+        GradientDrawable innerBg = new GradientDrawable();
+        innerBg.setShape(GradientDrawable.OVAL);
+        innerBg.setColor(0xFF131C31);
+        innerBg.setStroke(dp(3), accent);
+        badge.setBackground(innerBg);
+        badge.setText("temp".equals(type) ? (value + "°C") : (value + "%"));
+        badge.setTextSize(38);
+        badge.setTextColor(0xFFF8FAFC);
+        badge.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.setGravity(Gravity.CENTER);
+        ringWrap.addView(badge, new FrameLayout.LayoutParams(dp(146), dp(146), Gravity.CENTER));
+        root.addView(ringWrap);
 
         TextView title = new TextView(this);
         title.setText(BatteryMonitorService.titleFor(type, value));
-        title.setTextSize(28);
-        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(26);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(0xFFF8FAFC);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, 0, 0, 20);
         root.addView(title);
 
         TextView msg = new TextView(this);
         msg.setText(messageFor(type));
-        msg.setTextSize(17);
-        msg.setTextColor(0xFFFFFFFF);
+        msg.setTextSize(15);
+        msg.setTextColor(0xFFCBD5E1);
         msg.setGravity(Gravity.CENTER);
-        msg.setPadding(0, 0, 0, 40);
+        msg.setPadding(0, dp(10), 0, dp(32));
         root.addView(msg);
 
-        Button stop = new Button(this);
-        stop.setText("अलार्म बंद करें");
-        stop.setTextSize(18);
-        stop.setOnClickListener(v -> { stopAll(); finish(); });
-        root.addView(stop);
+        if ("theft".equals(type)) {
+            EditText pinInput = new EditText(this);
+            pinInput.setHint("Enter Anti-Theft PIN");
+            pinInput.setHintTextColor(0xFF94A3B8);
+            pinInput.setTextColor(0xFFF8FAFC);
+            pinInput.setGravity(Gravity.CENTER);
+            pinInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+            GradientDrawable inputBg = new GradientDrawable();
+            inputBg.setColor(0xFF1E293B);
+            inputBg.setCornerRadius(dp(14));
+            inputBg.setStroke(dp(1), 0xFF334155);
+            pinInput.setBackground(inputBg);
+            pinInput.setPadding(dp(16), dp(14), dp(16), dp(14));
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            plp.bottomMargin = dp(16);
+            root.addView(pinInput, plp);
 
-        Button snooze = new Button(this);
-        int snoozeMin = Prefs.get(this).getInt(Prefs.SNOOZE_MINUTES, 5);
-        snooze.setText("Snooze (" + snoozeMin + " min)");
-        snooze.setTextSize(16);
-        snooze.setOnClickListener(v -> { scheduleSnooze(snoozeMin); stopAll(); finish(); });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = 24;
-        root.addView(snooze, lp);
+            MaterialButton unlock = new MaterialButton(this);
+            unlock.setText("Unlock & Stop Alarm");
+            unlock.setTextSize(16);
+            unlock.setCornerRadius(dp(28));
+            unlock.setBackgroundTintList(ColorStateList.valueOf(accent));
+            unlock.setTextColor(0xFFFFFFFF);
+            unlock.setPadding(0, dp(14), 0, dp(14));
+            unlock.setOnClickListener(v -> {
+                String expected = Prefs.get(this).getString(Prefs.ANTITHEFT_PIN, "1234");
+                if (expected.equals(pinInput.getText().toString().trim())) {
+                    stopAll();
+                    finish();
+                } else {
+                    Toast.makeText(this, "गलत PIN! फिर से प्रयास करें", Toast.LENGTH_SHORT).show();
+                }
+            });
+            root.addView(unlock, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        } else {
+            MaterialButton stop = new MaterialButton(this);
+            stop.setText("अलार्म बंद करें");
+            stop.setTextSize(17);
+            stop.setCornerRadius(dp(28));
+            stop.setBackgroundTintList(ColorStateList.valueOf(accent));
+            stop.setTextColor(0xFF061523);
+            stop.setPadding(0, dp(15), 0, dp(15));
+            stop.setOnClickListener(v -> { stopAll(); finish(); });
+            root.addView(stop, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            int snoozeMin = Prefs.get(this).getInt(Prefs.SNOOZE_MINUTES, 5);
+            MaterialButton snooze = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            snooze.setText("Snooze (" + snoozeMin + " min)");
+            snooze.setTextSize(15);
+            snooze.setCornerRadius(dp(28));
+            snooze.setTextColor(0xFFE2E8F0);
+            snooze.setStrokeColor(ColorStateList.valueOf(0xFF334155));
+            snooze.setPadding(0, dp(13), 0, dp(13));
+            snooze.setOnClickListener(v -> { scheduleSnooze(snoozeMin); stopAll(); finish(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(14);
+            root.addView(snooze, lp);
+        }
 
         setContentView(root);
     }
 
     private String messageFor(String t) {
         switch (t) {
-            case "full": return "Battery पूरी भर गई। Charger निकाल लें।";
-            case "over": return "Target से ज़्यादा charge हो रहा है, charger हटाएँ।";
-            case "temp": return "Battery गरम हो रही है। Charger हटाकर phone ठंडा होने दें।";
-            case "low": return "Battery कम है। Charger लगाएँ।";
-            case "theft": return "किसी ने charger निकाल दिया है!";
-            default: return "Phone को overcharge से बचाने के लिए charger निकाल लें।";
+            case "full": return "बैटरी 100% भर गई है। बैटरी हेल्थ बचाने के लिए चार्जर निकाल लें।";
+            case "over": return "टारगेट से ज़्यादा चार्ज हो रहा है, कृपया चार्जर हटाएं।";
+            case "temp": return "बैटरी ज़्यादा गरम हो रही है। चार्जर हटाकर फोन ठंडा होने दें।";
+            case "low": return "बैटरी कम है। कृपया चार्जर लगाएं।";
+            case "theft": return "किसी ने आपका फोन चार्जर से निकाल दिया है!";
+            case "test": return "यह टेस्ट अलार्म है — साउंड, वाइब्रेशन और UI सही से काम कर रहे हैं।";
+            default: return "फोन को ओवरचार्ज से बचाने के लिए अब चार्जर निकाल लें।";
         }
+    }
+
+    private void startVoiceAnnouncement() {
+        if (!Prefs.get(this).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS && tts != null) {
+                tts.setLanguage(Locale.US);
+                String spoken = BatteryMonitorService.titleFor(type, value) + ". Please check your charger.";
+                tts.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "charge_alarm_tts");
+            }
+        });
     }
 
     private void startAlarmSound() {
@@ -130,7 +257,10 @@ public class AlarmActivity extends AppCompatActivity {
             if (am != null) am.setStreamVolume(AudioManager.STREAM_ALARM,
                     am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
 
-            Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+            String customUri = Prefs.get(this).getString(Prefs.ALARM_RINGTONE_URI, "");
+            Uri uri = (customUri != null && !customUri.isEmpty())
+                    ? Uri.parse(customUri)
+                    : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
             if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
 
             player = new MediaPlayer();
@@ -214,6 +344,7 @@ public class AlarmActivity extends AppCompatActivity {
         try { if (player != null) { player.stop(); player.release(); player = null; } } catch (Exception ignored) {}
         try { if (vibrator != null) vibrator.cancel(); } catch (Exception ignored) {}
         try { if (cameraManager != null && cameraId != null) cameraManager.setTorchMode(cameraId, false); } catch (Exception ignored) {}
+        try { if (tts != null) { tts.stop(); tts.shutdown(); tts = null; } } catch (Exception ignored) {}
     }
 
     @Override protected void onDestroy() { stopAll(); super.onDestroy(); }

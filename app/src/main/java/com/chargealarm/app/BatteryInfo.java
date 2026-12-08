@@ -7,6 +7,7 @@ import android.os.BatteryManager;
 
 public class BatteryInfo {
     public int percent, temperatureC, voltageMv, status, plugged, health, currentNowMa;
+    public double temperatureExactC, wattageW;
     public long chargeCounterUah;
     public boolean charging;
 
@@ -20,7 +21,9 @@ public class BatteryInfo {
             int level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
             b.percent = (level >= 0 && scale > 0) ? level * 100 / scale : 0;
-            b.temperatureC = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10;
+            int rawTemp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
+            b.temperatureExactC = rawTemp / 10.0;
+            b.temperatureC = rawTemp / 10;
             b.voltageMv = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
             b.status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
             b.plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
@@ -33,6 +36,9 @@ public class BatteryInfo {
             b.currentNowMa = Math.abs(bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) / 1000);
             b.chargeCounterUah = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
         }
+        if (b.voltageMv > 0 && b.currentNowMa > 0) {
+            b.wattageW = (b.voltageMv / 1000.0) * (b.currentNowMa / 1000.0);
+        }
         return b;
     }
 
@@ -41,17 +47,23 @@ public class BatteryInfo {
             case BatteryManager.BATTERY_HEALTH_GOOD: return "Good";
             case BatteryManager.BATTERY_HEALTH_OVERHEAT: return "Overheat";
             case BatteryManager.BATTERY_HEALTH_DEAD: return "Dead";
-            case BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE: return "Over voltage";
+            case BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE: return "Over Voltage";
             case BatteryManager.BATTERY_HEALTH_COLD: return "Cold";
-            default: return "Unknown";
+            default: return "Normal";
         }
     }
 
     public String plugText() {
-        if (plugged == BatteryManager.BATTERY_PLUGGED_AC) return "AC charger";
+        if (plugged == BatteryManager.BATTERY_PLUGGED_AC) return "AC Fast";
         if (plugged == BatteryManager.BATTERY_PLUGGED_USB) return "USB";
         if (plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS) return "Wireless";
-        return "Not plugged";
+        return "Battery";
+    }
+
+    public String tempBadge() {
+        if (temperatureExactC >= 43.0) return "Hot";
+        if (temperatureExactC >= 37.0) return "Warm";
+        return "Cool";
     }
 
     public int estimatedMinutesToTarget(int target) {
