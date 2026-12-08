@@ -1,0 +1,198 @@
+package com.chargealarm.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.IBinder;
+
+import androidx.core.app.NotificationCompat;
+
+public class BatteryMonitorService extends Service {
+
+    public static final String ACTION_START = "ACTION_START";
+    public static final String ACTION_STOP = "ACTION_STOP";
+    public static final String ACTION_THEFT = "ACTION_THEFT";
+
+    private static final String CH_MONITOR = "charging_monitor";
+    private static final String CH_ALARM = "charging_alarm";
+    private static final int N_MONITOR = 2001;
+    private static final int N_ALARM = 2002;
+
+    private boolean registered = false;
+    private boolean targetFired, fullFired, overFired, tempFired, lowFired;
+    private long sessionStart;
+    private int sessionStartPct;
+
+    private SharedPreferences prefs;
+    private ChargeHistoryStore history;
+
+    private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { handle(i); }
+    };
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        Prefs.ensureDefaults(this);
+        prefs = Prefs.get(this);
+        history = new ChargeHistoryStore(this);
+        createChannels();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent != null ? intent.getAction() : ACTION_START;
+        if (ACTION_STOP.equals(action)) {
+            stopMonitoring(true);
+            return START_NOT_STICKY;
+        }
+        if (ACTION_THEFT.equals(action)) {
+            startForeground(N_MONITOR, monitorNotification(BatteryInfo.read(this)));
+            fireAlarm(BatteryInfo.read(this).percent, "theft");
+            return START_STICKY;
+        }
+        startMonitoring();
+        return START_STICKY;
+    }
+
+    private void startMonitoring() {
+        targetFired = fullFired = overFired = tempFired = lowFired = false;
+        BatteryInfo b = BatteryInfo.read(this);
+        sessionStart = System.currentTimeMillis();
+        sessionStartPct = b.percent;
+        if (!registered) {
+            registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            registered = true;
+        }
+        startForeground(N_MONITOR, monitorNotification(b));
+    }
+
+    private void stopMonitoring(boolean saveHistory) {
+        if (saveHistory && sessionStart > 0) {
+            history.addSession(sessionStart, System.currentTimeMillis(),
+                    sessionStartPct, BatteryInfo.read(this).percent);
+        }
+        if (registered) {
+            try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
+            registered = false;
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+    }
+
+    private void handle(Intent intent) {
+        BatteryInfo b = BatteryInfo.from(this, intent);
+        startForeground(N_MONITOR, monitorNotification(b));
+
+        boolean monitor = prefs.getBoolean(Prefs.MONITOR_ENABLED, true);
+        int target = prefs.getInt(Prefs.TARGET_PERCENT, 80);
+
+        if (b.charging) {
+            if (monitor && !targetFired && b.percent >= target) {
+                targetFired = true;
+                fireAlarm(b.percent, "charge");
+            }
+            if (prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true) && !fullFired && b.percent >= 100) {
+                fullFired = true;
+                fireAlarm(100, "full");
+            }
+            if (prefs.getBoolean(Prefs.OVERCHARGE_REMINDER, true) && targetFired && !overFired
+                    && b.percent >= Math.min(100, target + 5)) {
+                overFired = true;
+                fireAlarm(b.percent, "over");
+            }
+            if (prefs.getBoolean(Prefs.TEMP_WARNING_ENABLED, true) && !tempFired
+                    && b.temperatureC >= prefs.getInt(Prefs.TEMP_WARNING_LEVEL, 45)) {
+                tempFired = true;
+                fireAlarm(b.temperatureC, "temp");
+            }
+        } else {
+            if (prefs.getBoolean(Prefs.LOW_BATTERY_ENABLED, true) && !lowFired
+                    && b.percent <= prefs.getInt(Prefs.LOW_BATTERY_PERCENT, 20)) {
+                lowFired = true;
+                fireAlarm(b.percent, "low");
+            } else if (!prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {
+                stopMonitoring(true);
+            }
+        }
+    }
+
+    private void fireAlarm(int value, String type) {
+        Intent alarmIntent = new Intent(this, AlarmActivity.class);
+        alarmIntent.putExtra("percent", value);
+        alarmIntent.putExtra("type", type);
+        alarmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+        PendingIntent pi = PendingIntent.getActivity(this, type.hashCode(), alarmIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        String title = titleFor(type, value);
+        Notification n = new NotificationCompat.Builder(this, CH_ALARM)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText("बंद करने के लिए tap करें")
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setFullScreenIntent(pi, true)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build();
+
+        getSystemService(NotificationManager.class).notify(N_ALARM, n);
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) startActivity(alarmIntent);
+    }
+
+    static String titleFor(String type, int value) {
+        switch (type) {
+            case "full": return "Battery 100% full हो गई";
+            case "over": return value + "% — overcharge हो रहा है";
+            case "temp": return "Battery गरम: " + value + "°C";
+            case "low": return "Low battery: " + value + "%";
+            case "theft": return "Charger निकाला गया!";
+            default: return value + "% charge हो गया";
+        }
+    }
+
+    private Notification monitorNotification(BatteryInfo b) {
+        PendingIntent pi = PendingIntent.getActivity(this, 1,
+                new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        String text = "Battery " + b.percent + "%  •  " + b.temperatureC + "°C";
+        int eta = b.estimatedMinutesToTarget(prefs.getInt(Prefs.TARGET_PERCENT, 80));
+        if (eta > 0) text += "  •  ~" + eta + " min to target";
+
+        return new NotificationCompat.Builder(this, CH_MONITOR)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(b.charging ? "Charging monitor चालू है" : "Battery monitor चालू है")
+                .setContentText(text)
+                .setOngoing(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setContentIntent(pi)
+                .build();
+    }
+
+    private void createChannels() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager m = getSystemService(NotificationManager.class);
+            m.createNotificationChannel(new NotificationChannel(
+                    CH_MONITOR, "Charging Monitor", NotificationManager.IMPORTANCE_LOW));
+            NotificationChannel alarm = new NotificationChannel(
+                    CH_ALARM, "Charge Alarm", NotificationManager.IMPORTANCE_HIGH);
+            alarm.enableVibration(true);
+            alarm.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            m.createNotificationChannel(alarm);
+        }
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+}
