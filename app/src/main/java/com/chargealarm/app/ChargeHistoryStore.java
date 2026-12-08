@@ -19,7 +19,7 @@ public class ChargeHistoryStore {
         prefs = c.getSharedPreferences("charge_history", Context.MODE_PRIVATE);
     }
 
-    public void addSession(long start, long end, int startPct, int endPct) {
+    public void addSession(long start, long end, int startPct, int endPct, int peakTempC, String plug) {
         if (end <= start) return;
         try {
             JSONArray arr = new JSONArray(prefs.getString("sessions", "[]"));
@@ -28,6 +28,8 @@ public class ChargeHistoryStore {
             o.put("end", end);
             o.put("sp", startPct);
             o.put("ep", endPct);
+            o.put("pt", peakTempC);
+            o.put("pl", plug != null ? plug : "AC");
             JSONArray out = new JSONArray();
             out.put(o);
             for (int i = 0; i < arr.length() && i < 49; i++) out.put(arr.get(i));
@@ -62,6 +64,21 @@ public class ChargeHistoryStore {
         }
     }
 
+    public int averageMinutes() {
+        try {
+            JSONArray arr = new JSONArray(prefs.getString("sessions", "[]"));
+            if (arr.length() == 0) return 0;
+            long total = 0;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                total += Math.max(0, (o.getLong("end") - o.getLong("start")) / 60000);
+            }
+            return (int) Math.round((double) total / arr.length());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
     public List<String> formatted() {
         List<String> list = new ArrayList<>();
         SimpleDateFormat sdf = new SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault());
@@ -74,8 +91,10 @@ public class ChargeHistoryStore {
                 int ep = o.getInt("ep");
                 int gain = ep - sp;
                 String gainStr = gain >= 0 ? ("+" + gain + "%") : (gain + "%");
-                list.add(sdf.format(new Date(o.getLong("start"))) + "  •  "
-                        + sp + "% → " + ep + "% (" + gainStr + ")  •  " + mins + " min");
+                int pt = o.optInt("pt", 0);
+                String ptStr = pt > 0 ? (" • Max " + pt + "°C") : "";
+                list.add(sdf.format(new Date(o.getLong("start"))) + "\n"
+                        + sp + "% → " + ep + "% (" + gainStr + ")  •  " + mins + " min" + ptStr);
             }
         } catch (Exception ignored) {}
         return list;

@@ -29,7 +29,8 @@ public class BatteryInfo {
             b.plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
             b.health = i.getIntExtra(BatteryManager.EXTRA_HEALTH, 0);
             b.charging = b.status == BatteryManager.BATTERY_STATUS_CHARGING
-                    || b.status == BatteryManager.BATTERY_STATUS_FULL;
+                    || b.status == BatteryManager.BATTERY_STATUS_FULL
+                    || b.plugged != 0;
         }
         BatteryManager bm = (BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE);
         if (bm != null) {
@@ -54,16 +55,31 @@ public class BatteryInfo {
     }
 
     public String plugText() {
-        if (plugged == BatteryManager.BATTERY_PLUGGED_AC) return "AC Fast";
-        if (plugged == BatteryManager.BATTERY_PLUGGED_USB) return "USB";
+        if (plugged == BatteryManager.BATTERY_PLUGGED_AC) return "AC Adapter";
+        if (plugged == BatteryManager.BATTERY_PLUGGED_USB) return "USB Port";
         if (plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS) return "Wireless";
-        return "Battery";
+        return "Unplugged";
+    }
+
+    public String speedLabel() {
+        if (!charging) return "Idle";
+        if (wattageW >= 25.0) return "⚡ Super Fast";
+        if (wattageW >= 12.0) return "⚡ Fast Charge";
+        if (wattageW >= 5.0 || currentNowMa >= 1000) return "Normal";
+        if (currentNowMa > 0) return "Slow Cable";
+        return "Charging";
     }
 
     public String tempBadge() {
         if (temperatureExactC >= 43.0) return "Hot";
         if (temperatureExactC >= 37.0) return "Warm";
         return "Cool";
+    }
+
+    public int estimatedFullCapacityMah() {
+        if (chargeCounterUah <= 0 || percent <= 5) return -1;
+        int mah = (int) Math.round((chargeCounterUah / 1000.0) / (percent / 100.0));
+        return (mah >= 1000 && mah <= 15000) ? mah : -1;
     }
 
     public int estimatedMinutesToTarget(int target) {

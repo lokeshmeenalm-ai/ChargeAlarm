@@ -4,30 +4,52 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.provider.Settings;
 
 import androidx.core.content.ContextCompat;
 
 public class PowerReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (intent == null || intent.getAction() == null) return;
+        Prefs.ensureDefaults(context);
         String action = intent.getAction();
-        if (action == null) return;
 
         if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
             Intent s = new Intent(context, BatteryMonitorService.class);
             s.setAction(BatteryMonitorService.ACTION_START);
             ContextCompat.startForegroundService(context, s);
 
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            boolean autoOpen = Prefs.get(context).getBoolean(Prefs.AUTO_OPEN_ON_PLUG, true);
+            if (autoOpen && canAutoLaunch(context)) {
                 Intent open = new Intent(context, MainActivity.class);
-                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                context.startActivity(open);
+                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                open.putExtra("from_charger", true);
+                try {
+                    context.startActivity(open);
+                } catch (Exception ignored) {}
             }
         } else if (Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
             boolean antitheft = Prefs.get(context).getBoolean(Prefs.ANTITHEFT_ENABLED, false);
-            Intent s = new Intent(context, BatteryMonitorService.class);
-            s.setAction(antitheft ? BatteryMonitorService.ACTION_THEFT : BatteryMonitorService.ACTION_STOP);
-            ContextCompat.startForegroundService(context, s);
+            if (antitheft) {
+                Intent s = new Intent(context, BatteryMonitorService.class);
+                s.setAction(BatteryMonitorService.ACTION_THEFT);
+                ContextCompat.startForegroundService(context, s);
+            } else {
+                // Zero-RAM instant shutdown: stop service cleanly without waking a new FGS
+                context.stopService(new Intent(context, BatteryMonitorService.class));
+                Prefs.get(context).edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
+
+                if (Prefs.get(context).getBoolean(Prefs.AUTO_CLOSE_ON_UNPLUG, true)) {
+                    Intent close = new Intent(Prefs.ACTION_CLOSE_APP);
+                    close.setPackage(context.getPackageName());
+                    context.sendBroadcast(close);
+                }
+            }
         }
+    }
+
+    public static boolean canAutoLaunch(Context context) {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Settings.canDrawOverlays(context);
     }
 }

@@ -1,12 +1,9 @@
-Charge Alarm 3.0 — Smart Battery Guard
+ChargeAlarm 4.0 — Zero-RAM Auto Battery Guard
 
-What's New in 3.0:
-- Modern Material 3 Dark UI with animated Circular Battery Gauge
-- Brand-new Adaptive Launcher Icon & monochrome status-bar icon
-- Live 4-tile Telemetry Grid (Temperature, Wattage/Current, Voltage/Source, Health)
-- Quick Target Presets (80%, 85%, 90%, 95%, 100%) + smooth Material Sliders
-- Custom Alarm Tone Picker + Voice Announcement (TTS)
-- Smart Quiet Hours (11 PM – 7 AM)
-- Anti-Theft Charger Guard with customizable 4-digit PIN lock
-- 1-Tap Test Alarm button & Battery Optimization status indicator
-- Enhanced Charging History with session gain insights & Clear button
+Architecture & Features:
+- Zero-RAM Engine: Manifest-triggered on ACTION_POWER_CONNECTED; shuts down service & closes UI immediately on ACTION_POWER_DISCONNECTED (0 MB lingering RAM).
+- True Auto-Open on Android 6–15 (using SYSTEM_ALERT_WINDOW overlay permission).
+- Modern 4-Tab Bottom Navigation (Monitor, Alarms, Auto & Safe, History) with zero-scroll main dashboard.
+- Live Wattage & Speed Classifier (Super Fast / Fast / Normal / Slow Cable) + Slow Charger Alert.
+- Estimated Real Battery Capacity (mAh) & Peak Temperature per session.
+- Anti-Theft PIN Lock, Custom Alarm Tone Picker, Voice Announcement (TTS), Smart Quiet Hours, Flashlight Blink, Rising Volume, 1-Tap Test Alarm.

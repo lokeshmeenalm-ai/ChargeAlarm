@@ -1,7 +1,10 @@
 package com.chargealarm.app;
 
 import android.Manifest;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -20,6 +23,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -32,11 +36,13 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.navigation.NavigationBarView;
 import com.google.android.material.slider.Slider;
 
 import java.util.List;
@@ -45,6 +51,7 @@ import java.util.Locale;
 public class MainActivity extends AppCompatActivity {
 
     private static final int BG_DARK = 0xFF0B1120;
+    private static final int NAV_BG = 0xFF0F172A;
     private static final int CARD_BG = 0xFF131C31;
     private static final int TILE_BG = 0xFF0F172A;
     private static final int STROKE_CLR = 0xFF1E2D4A;
@@ -57,14 +64,28 @@ public class MainActivity extends AppCompatActivity {
 
     private SharedPreferences prefs;
     private BatteryGaugeView gaugeView;
-    private TextView statusPill, tempVal, tempSub, powerVal, powerSub, voltVal, voltSub, healthVal, healthSub;
+    private TextView statusPill, ramStatusText, capacityText;
+    private TextView tempVal, tempSub, powerVal, powerSub, voltVal, voltSub, healthVal, healthSub;
     private TextView targetLabel, ringtoneLabel;
+    private TextView kpiSessions, kpiGain, kpiAvgTime;
     private Slider targetSlider;
-    private MaterialButton battOptBtn;
+    private MaterialButton overlayBtn, battOptBtn;
     private LinearLayout historyContainer;
+
+    private View tabMonitor, tabAlarms, tabSafety, tabHistory;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable statsTicker;
+    private boolean closeReceiverRegistered = false;
+
+    private final BroadcastReceiver closeAppReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (Prefs.ACTION_CLOSE_APP.equals(intent.getAction())) {
+                finishAndRemoveTask();
+            }
+        }
+    };
 
     private final ActivityResultLauncher<Intent> ringtoneLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), res -> {
@@ -82,8 +103,21 @@ public class MainActivity extends AppCompatActivity {
         Prefs.ensureDefaults(this);
         prefs = Prefs.get(this);
         askNotificationPermission();
-        startServiceIfCharging();
+        syncServiceWithChargerState();
         buildUi();
+
+        ContextCompat.registerReceiver(this, closeAppReceiver,
+                new IntentFilter(Prefs.ACTION_CLOSE_APP), ContextCompat.RECEIVER_NOT_EXPORTED);
+        closeReceiverRegistered = true;
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (closeReceiverRegistered) {
+            try { unregisterReceiver(closeAppReceiver); } catch (Exception ignored) {}
+            closeReceiverRegistered = false;
+        }
+        super.onDestroy();
     }
 
     private int dp(int v) {
@@ -91,99 +125,180 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void buildUi() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG_DARK);
-        scroll.setFillViewport(true);
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setBackgroundColor(BG_DARK);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(20), dp(18), dp(36));
-        scroll.addView(root);
-
-        // 1. Top Header Bar
+        // Fixed Top Header Bar
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(4), 0, dp(4), dp(16));
+        topBar.setPadding(dp(18), dp(14), dp(18), dp(10));
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        titleCol.setLayoutParams(tlp);
+        titleCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView appTitle = new TextView(this);
-        appTitle.setText("Charge Alarm");
-        appTitle.setTextSize(24);
+        appTitle.setText("ChargeAlarm");
+        appTitle.setTextSize(21);
         appTitle.setTypeface(Typeface.DEFAULT_BOLD);
         appTitle.setTextColor(TEXT_PRIMARY);
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
-        appSub.setText("Smart Battery Guard • v3.0");
-        appSub.setTextSize(12.5f);
+        appSub.setText("Zero-RAM Auto Guard • v4.0");
+        appSub.setTextSize(11.5f);
         appSub.setTextColor(TEXT_SUB);
         titleCol.addView(appSub);
         topBar.addView(titleCol);
 
         statusPill = new TextView(this);
-        statusPill.setTextSize(12);
+        statusPill.setTextSize(11);
         statusPill.setTypeface(Typeface.DEFAULT_BOLD);
-        statusPill.setPadding(dp(12), dp(6), dp(12), dp(6));
+        statusPill.setPadding(dp(10), dp(5), dp(10), dp(5));
         topBar.addView(statusPill);
-        root.addView(topBar);
 
-        // 2. Hero Battery Card + 2x2 Telemetry Grid
-        LinearLayout heroCard = addCard(root);
-        heroCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        MaterialButton testTopBtn = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        testTopBtn.setText("Test");
+        testTopBtn.setTextSize(12);
+        testTopBtn.setTextColor(ACCENT_CYAN);
+        testTopBtn.setStrokeColor(ColorStateList.valueOf(STROKE_CLR));
+        testTopBtn.setCornerRadius(dp(16));
+        testTopBtn.setMinWidth(0);
+        testTopBtn.setMinimumWidth(0);
+        testTopBtn.setPadding(dp(12), dp(4), dp(12), dp(4));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(34));
+        tlp.leftMargin = dp(8);
+        testTopBtn.setOnClickListener(v -> {
+            Intent a = new Intent(this, AlarmActivity.class);
+            a.putExtra("percent", BatteryInfo.read(this).percent);
+            a.putExtra("type", "test");
+            startActivity(a);
+        });
+        topBar.addView(testTopBtn, tlp);
+        shell.addView(topBar);
 
+        // Tab Content Container (fills remaining height cleanly)
+        FrameLayout content = new FrameLayout(this);
+        content.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        tabMonitor = buildMonitorTab();
+        tabAlarms = buildAlarmsTab();
+        tabSafety = buildSafetyTab();
+        tabHistory = buildHistoryTab();
+
+        tabAlarms.setVisibility(View.GONE);
+        tabSafety.setVisibility(View.GONE);
+        tabHistory.setVisibility(View.GONE);
+
+        content.addView(tabMonitor);
+        content.addView(tabAlarms);
+        content.addView(tabSafety);
+        content.addView(tabHistory);
+        shell.addView(content);
+
+        // Fixed Modern Bottom Navigation Bar
+        View divider = new View(this);
+        divider.setBackgroundColor(STROKE_CLR);
+        shell.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+
+        BottomNavigationView nav = new BottomNavigationView(this);
+        nav.setBackgroundColor(NAV_BG);
+        nav.inflateMenu(R.menu.bottom_nav_menu);
+        nav.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
+        int[][] states = new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}};
+        int[] colors = new int[]{ACCENT_CYAN, TEXT_SUB};
+        ColorStateList navColors = new ColorStateList(states, colors);
+        nav.setItemIconTintList(navColors);
+        nav.setItemTextColor(navColors);
+        nav.setItemActiveIndicatorColor(ColorStateList.valueOf(0x2238BDF8));
+
+        nav.setOnItemSelectedListener(item -> {
+            int id = item.getItemId();
+            tabMonitor.setVisibility(id == R.id.nav_monitor ? View.VISIBLE : View.GONE);
+            tabAlarms.setVisibility(id == R.id.nav_alarms ? View.VISIBLE : View.GONE);
+            tabSafety.setVisibility(id == R.id.nav_safety ? View.VISIBLE : View.GONE);
+            tabHistory.setVisibility(id == R.id.nav_history ? View.VISIBLE : View.GONE);
+            if (id == R.id.nav_history) renderHistory();
+            if (id == R.id.nav_safety) updatePermissionButtons();
+            return true;
+        });
+        shell.addView(nav, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        setContentView(shell);
+    }
+
+    // TAB 1: Zero-Scroll Live Monitor Dashboard
+    private View buildMonitorTab() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(4), dp(16), dp(10));
+        col.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        // Gauge Area (flexible weight so it never overflows any screen)
+        LinearLayout gaugeWrap = new LinearLayout(this);
+        gaugeWrap.setGravity(Gravity.CENTER);
+        gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         gaugeView = new BatteryGaugeView(this);
-        heroCard.addView(gaugeView);
+        gaugeWrap.addView(gaugeView);
+        col.addView(gaugeWrap);
 
+        // Compact 2x2 Telemetry Grid
         LinearLayout row1 = new LinearLayout(this);
         row1.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r1lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        r1lp.topMargin = dp(12);
+        r1lp.bottomMargin = dp(8);
         row1.setLayoutParams(r1lp);
 
         tempVal = new TextView(this); tempSub = new TextView(this);
         powerVal = new TextView(this); powerSub = new TextView(this);
-        row1.addView(makeTile("TEMPERATURE", tempVal, tempSub, dp(6), 0));
-        row1.addView(makeTile("POWER", powerVal, powerSub, 0, dp(6)));
-        heroCard.addView(row1);
+        row1.addView(makeTile("TEMP", tempVal, tempSub, dp(4), 0));
+        row1.addView(makeTile("POWER", powerVal, powerSub, 0, dp(4)));
+        col.addView(row1);
 
         LinearLayout row2 = new LinearLayout(this);
         row2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        r2lp.topMargin = dp(10);
+        r2lp.bottomMargin = dp(10);
         row2.setLayoutParams(r2lp);
 
         voltVal = new TextView(this); voltSub = new TextView(this);
         healthVal = new TextView(this); healthSub = new TextView(this);
-        row2.addView(makeTile("VOLTAGE", voltVal, voltSub, dp(6), 0));
-        row2.addView(makeTile("HEALTH", healthVal, healthSub, 0, dp(6)));
-        heroCard.addView(row2);
+        row2.addView(makeTile("VOLTAGE", voltVal, voltSub, dp(4), 0));
+        row2.addView(makeTile("HEALTH", healthVal, healthSub, 0, dp(4)));
+        col.addView(row2);
 
-        // 3. Target & Quick Presets Card
-        LinearLayout targetCard = addCard(root);
-        addCardHeader(targetCard, "Charge Target", "बैटरी की लंबी लाइफ के लिए 80%–85% बेस्ट है");
+        // Compact Target Card right on Dashboard
+        LinearLayout targetCard = addCard(col, dp(14), dp(12), 0);
+
+        LinearLayout topTarget = new LinearLayout(this);
+        topTarget.setOrientation(LinearLayout.HORIZONTAL);
+        topTarget.setGravity(Gravity.CENTER_VERTICAL);
 
         int curTarget = clamp(prefs.getInt(Prefs.TARGET_PERCENT, 80), 10, 100);
         targetLabel = new TextView(this);
-        targetLabel.setText("Alarm Target: " + curTarget + "%");
-        targetLabel.setTextSize(16);
+        targetLabel.setText("Alarm at " + curTarget + "%");
+        targetLabel.setTextSize(15);
         targetLabel.setTypeface(Typeface.DEFAULT_BOLD);
         targetLabel.setTextColor(ACCENT_CYAN);
-        targetLabel.setPadding(0, dp(8), 0, dp(4));
-        targetCard.addView(targetLabel);
+        topTarget.addView(targetLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         ChipGroup presets = new ChipGroup(this);
-        presets.setChipSpacingHorizontal(dp(8));
-        int[] presetVals = {80, 85, 90, 95, 100};
+        presets.setChipSpacingHorizontal(dp(4));
+        int[] presetVals = {80, 85, 90, 100};
         for (int pv : presetVals) {
             Chip chip = new Chip(this);
             chip.setText(pv + "%");
+            chip.setTextSize(11.5f);
+            chip.setChipMinHeight(dp(28));
+            chip.setEnsureMinTouchTargetSize(false);
             chip.setChipBackgroundColor(ColorStateList.valueOf(TILE_BG));
             chip.setChipStrokeColor(ColorStateList.valueOf(STROKE_CLR));
             chip.setChipStrokeWidth(dp(1));
@@ -191,111 +306,149 @@ public class MainActivity extends AppCompatActivity {
             chip.setOnClickListener(v -> {
                 prefs.edit().putInt(Prefs.TARGET_PERCENT, pv).apply();
                 targetSlider.setValue(pv);
-                targetLabel.setText("Alarm Target: " + pv + "%");
+                targetLabel.setText("Alarm at " + pv + "%");
                 refreshStats();
             });
             presets.addView(chip);
         }
-        targetCard.addView(presets);
+        topTarget.addView(presets);
+        targetCard.addView(topTarget);
 
         targetSlider = createSlider(10, 100, 1, curTarget, val -> {
             prefs.edit().putInt(Prefs.TARGET_PERCENT, val).apply();
-            targetLabel.setText("Alarm Target: " + val + "%");
+            targetLabel.setText("Alarm at " + val + "%");
             refreshStats();
         });
         targetCard.addView(targetSlider);
 
-        addSwitchRow(targetCard, "Target Charge Alarm", "तय % पर पहुँचते ही अलार्म बजे", Prefs.MONITOR_ENABLED, null);
-        addSwitchRow(targetCard, "Full Charge (100%) Alarm", "100% पूरा होने पर अलग से अलर्ट", Prefs.FULL_CHARGE_ALARM, null);
-        addSwitchRow(targetCard, "Overcharge Reminder", "टारगेट से +5% ज़्यादा होने पर याद दिलाए", Prefs.OVERCHARGE_REMINDER, null);
-        addSwitchRow(targetCard, "Smart Quiet Hours (11 PM – 7 AM)", "रात में तेज़ सायरन की जगह शांत वाइब्रेशन", Prefs.QUIET_HOURS_ENABLED, null);
+        return col;
+    }
 
-        // 4. Battery Safety & Anti-Theft Card
-        LinearLayout safetyCard = addCard(root);
-        addCardHeader(safetyCard, "Safety & Anti-Theft", "ओवरहीट, लो बैटरी और चार्जर चोरी से सुरक्षा");
+    // TAB 2: Alarms & Sound Controls
+    private View buildAlarmsTab() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(6), dp(16), dp(16));
+        sv.addView(col);
 
-        addSwitchRow(safetyCard, "Low Battery Alarm", "बैटरी कम होने पर अलर्ट दे", Prefs.LOW_BATTERY_ENABLED, null);
-        addSliderRow(safetyCard, "Low Battery Limit", Prefs.LOW_BATTERY_PERCENT, 5, 50, 1, "%");
+        LinearLayout rulesCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(rulesCard, "Charging Alerts", "चार्जिंग के दौरान स्मार्ट अलर्ट्स");
+        addSwitchRow(rulesCard, "Target Charge Alarm", "तय % पर पहुँचते ही अलार्म बजे", Prefs.MONITOR_ENABLED);
+        addSwitchRow(rulesCard, "Full Charge (100%) Alarm", "100% पूरा होने पर अलग अलर्ट", Prefs.FULL_CHARGE_ALARM);
+        addSwitchRow(rulesCard, "Overcharge Reminder", "टारगेट से +5% ज़्यादा होने पर याद दिलाए", Prefs.OVERCHARGE_REMINDER);
+        addSwitchRow(rulesCard, "Slow Charger Alert", "केबल/एडॉप्टर धीमा हो (<450mA) तो चेतावनी", Prefs.SLOW_CHARGER_ALERT);
+        addSwitchRow(rulesCard, "Quiet Hours (11 PM – 7 AM)", "रात में तेज़ सायरन की जगह शांत वाइब्रेशन", Prefs.QUIET_HOURS_ENABLED);
 
-        addSwitchRow(safetyCard, "Overheat Warning", "बैटरी ज़्यादा गरम होने पर अलार्म", Prefs.TEMP_WARNING_ENABLED, null);
-        addSliderRow(safetyCard, "Temperature Limit", Prefs.TEMP_WARNING_LEVEL, 35, 60, 1, "°C");
-
-        addSwitchRow(safetyCard, "Anti-Theft Charger Guard", "चार्जर निकलते ही PIN-लॉक अलार्म बजे", Prefs.ANTITHEFT_ENABLED, null);
-
-        MaterialButton pinBtn = makeOutlinedButton("Change Anti-Theft PIN (Default: 1234)");
-        pinBtn.setOnClickListener(v -> showPinDialog());
-        safetyCard.addView(pinBtn);
-
-        // 5. Alarm Experience Card
-        LinearLayout alarmCard = addCard(root);
-        addCardHeader(alarmCard, "Alarm Experience", "साउंड, वॉइस अनाउंसमेंट और वाइब्रेशन कंट्रोल");
+        LinearLayout expCard = addCard(col, dp(16), dp(14), 0);
+        addCardHeader(expCard, "Sound & Experience", "अलार्म टोन, वॉइस और वाइब्रेशन");
 
         ringtoneLabel = new TextView(this);
-        ringtoneLabel.setTextSize(13);
+        ringtoneLabel.setTextSize(12.5f);
         ringtoneLabel.setTextColor(TEXT_SUB);
-        ringtoneLabel.setPadding(0, dp(4), 0, dp(8));
         updateRingtoneLabel();
-        alarmCard.addView(ringtoneLabel);
+        expCard.addView(ringtoneLabel);
 
         MaterialButton pickTone = makeOutlinedButton("🎵 Custom Alarm Tone चुनें");
         pickTone.setOnClickListener(v -> pickRingtone());
-        alarmCard.addView(pickTone);
+        expCard.addView(pickTone);
 
-        addSwitchRow(alarmCard, "Voice Announcement (TTS)", "अलार्म के साथ बैटरी लेवल बोलकर बताए", Prefs.VOICE_ANNOUNCE_ENABLED, null);
-        addSwitchRow(alarmCard, "Vibration Pattern", "तेज़ वाइब्रेशन अलर्ट", Prefs.VIBRATE_ENABLED, null);
-        addSwitchRow(alarmCard, "Rising Volume", "आवाज़ धीरे-धीरे तेज़ हो", Prefs.RISING_VOLUME, null);
-        addSwitchRow(alarmCard, "Flashlight Blink", "अलार्म के समय कैमरा फ्लैश ब्लिंक करे", Prefs.FLASHLIGHT_ENABLED, null);
-        addSliderRow(alarmCard, "Auto-Stop Timer", Prefs.AUTO_STOP_SECONDS, 15, 300, 15, "s");
-        addSliderRow(alarmCard, "Snooze Duration", Prefs.SNOOZE_MINUTES, 1, 30, 1, " min");
+        addSwitchRow(expCard, "Voice Announcement (TTS)", "अलार्म के साथ बैटरी लेवल बोलकर बताए", Prefs.VOICE_ANNOUNCE_ENABLED);
+        addSwitchRow(expCard, "Vibration", "तेज़ वाइब्रेशन पैटर्न", Prefs.VIBRATE_ENABLED);
+        addSwitchRow(expCard, "Rising Volume", "आवाज़ धीरे-धीरे तेज़ हो", Prefs.RISING_VOLUME);
+        addSwitchRow(expCard, "Flashlight Blink", "कैमरा फ्लैशलाइट ब्लिंक करे", Prefs.FLASHLIGHT_ENABLED);
+        addSliderRow(expCard, "Auto-Stop", Prefs.AUTO_STOP_SECONDS, 15, 300, 15, "s");
+        addSliderRow(expCard, "Snooze", Prefs.SNOOZE_MINUTES, 1, 30, 1, " min");
 
-        // 6. Quick Actions & System Permissions Card
-        LinearLayout actionCard = addCard(root);
-        addCardHeader(actionCard, "Quick Controls", "बैकग्राउंड सर्विस, टेस्ट अलार्म और परमिशन");
+        return sv;
+    }
 
-        LinearLayout btnRow = new LinearLayout(this);
-        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+    // TAB 3: Zero-RAM Engine, Auto-Launch & Safety
+    private View buildSafetyTab() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(6), dp(16), dp(16));
+        sv.addView(col);
 
-        MaterialButton startBtn = makeFilledButton("Start Guard", ACCENT_CYAN, 0xFF061523);
-        startBtn.setOnClickListener(v -> {
-            Intent i = new Intent(this, BatteryMonitorService.class);
-            i.setAction(BatteryMonitorService.ACTION_START);
-            ContextCompat.startForegroundService(this, i);
-            Toast.makeText(this, "Battery Guard शुरू हो गया", Toast.LENGTH_SHORT).show();
-            handler.postDelayed(this::refreshStats, 400);
-        });
-        LinearLayout.LayoutParams b1lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        b1lp.rightMargin = dp(6);
-        btnRow.addView(startBtn, b1lp);
+        // Zero-RAM Auto Engine Card
+        LinearLayout autoCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(autoCard, "Zero-RAM Auto Engine", "चार्जर लगते ही चालू, हटते ही बंद — बैकग्राउंड RAM = 0");
 
-        MaterialButton testBtn = makeFilledButton("Test Alarm", ACCENT_GREEN, 0xFF042016);
-        testBtn.setOnClickListener(v -> {
-            Intent a = new Intent(this, AlarmActivity.class);
-            a.putExtra("percent", BatteryInfo.read(this).percent);
-            a.putExtra("type", "test");
-            startActivity(a);
-        });
-        LinearLayout.LayoutParams b2lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        b2lp.leftMargin = dp(6);
-        btnRow.addView(testBtn, b2lp);
-        actionCard.addView(btnRow);
+        ramStatusText = new TextView(this);
+        ramStatusText.setTextSize(12.5f);
+        ramStatusText.setTextColor(ACCENT_GREEN);
+        ramStatusText.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable rbg = new GradientDrawable();
+        rbg.setColor(0x1A10B981);
+        rbg.setCornerRadius(dp(10));
+        ramStatusText.setBackground(rbg);
+        autoCard.addView(ramStatusText);
+
+        addSwitchRow(autoCard, "Auto-Open on Charger Plug-in", "चार्जर लगाते ही ऐप अपने-आप खुले", Prefs.AUTO_OPEN_ON_PLUG);
+        addSwitchRow(autoCard, "Auto-Close on Unplug", "चार्जर हटाते ही ऐप और सर्विस तुरंत बंद हो", Prefs.AUTO_CLOSE_ON_UNPLUG);
+
+        overlayBtn = makeOutlinedButton("Enable Auto-Open Permission (Android 10+)");
+        overlayBtn.setOnClickListener(v -> openOverlaySettings());
+        autoCard.addView(overlayBtn);
 
         battOptBtn = makeOutlinedButton("Battery Optimization बंद करें");
         battOptBtn.setOnClickListener(v -> openBatterySettings());
-        actionCard.addView(battOptBtn);
+        autoCard.addView(battOptBtn);
 
-        MaterialButton notifBtn = makeOutlinedButton("Notification Settings");
-        notifBtn.setOnClickListener(v -> openNotificationSettings());
-        actionCard.addView(notifBtn);
+        // Safety & Anti-Theft Card
+        LinearLayout safeCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(safeCard, "Thermal & Anti-Theft", "ओवरहीट और चार्जर चोरी से सुरक्षा");
+        addSwitchRow(safeCard, "Overheat Warning", "बैटरी ज़्यादा गरम होने पर अलार्म", Prefs.TEMP_WARNING_ENABLED);
+        addSliderRow(safeCard, "Temp Limit", Prefs.TEMP_WARNING_LEVEL, 35, 60, 1, "°C");
+        addSwitchRow(safeCard, "Anti-Theft Charger Guard", "चार्जर निकलते ही PIN-लॉक अलार्म", Prefs.ANTITHEFT_ENABLED);
 
-        // 7. Charging History Card
-        LinearLayout histCard = addCard(root);
+        MaterialButton pinBtn = makeOutlinedButton("Change Anti-Theft PIN (Default: 1234)");
+        pinBtn.setOnClickListener(v -> showPinDialog());
+        safeCard.addView(pinBtn);
+
+        // Battery Capacity Diagnostics
+        LinearLayout capCard = addCard(col, dp(16), dp(14), 0);
+        addCardHeader(capCard, "Battery Diagnostics", "हार्डवेयर से अनुमानित बैटरी क्षमता");
+        capacityText = new TextView(this);
+        capacityText.setTextSize(13.5f);
+        capacityText.setTextColor(TEXT_PRIMARY);
+        capCard.addView(capacityText);
+
+        return sv;
+    }
+
+    // TAB 4: History & Insights
+    private View buildHistoryTab() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(6), dp(16), dp(16));
+        sv.addView(col);
+
+        LinearLayout kpiRow = new LinearLayout(this);
+        kpiRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        klp.bottomMargin = dp(12);
+        kpiRow.setLayoutParams(klp);
+
+        kpiSessions = new TextView(this);
+        kpiGain = new TextView(this);
+        kpiAvgTime = new TextView(this);
+        kpiRow.addView(makeKpi("SESSIONS", kpiSessions, dp(4), 0));
+        kpiRow.addView(makeKpi("AVG GAIN", kpiGain, dp(4), dp(4)));
+        kpiRow.addView(makeKpi("AVG TIME", kpiAvgTime, 0, dp(4)));
+        col.addView(kpiRow);
+
+        LinearLayout histCard = addCard(col, dp(16), dp(14), 0);
         LinearLayout histHead = new LinearLayout(this);
         histHead.setOrientation(LinearLayout.HORIZONTAL);
         histHead.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView hTitle = new TextView(this);
-        hTitle.setText("Charging History");
-        hTitle.setTextSize(18);
+        hTitle.setText("Recent Sessions");
+        hTitle.setTextSize(16);
         hTitle.setTypeface(Typeface.DEFAULT_BOLD);
         hTitle.setTextColor(TEXT_PRIMARY);
         histHead.addView(hTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -315,25 +468,55 @@ public class MainActivity extends AppCompatActivity {
         histCard.addView(historyContainer);
         renderHistory();
 
-        setContentView(scroll);
+        return sv;
     }
 
-    private LinearLayout addCard(LinearLayout parent) {
+    private View makeKpi(String label, TextView val, int rm, int lm) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(8), dp(12), dp(8), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(CARD_BG);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(1), STROKE_CLR);
+        box.setBackground(bg);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.rightMargin = rm;
+        lp.leftMargin = lm;
+        box.setLayoutParams(lp);
+
+        val.setText("0");
+        val.setTextSize(18);
+        val.setTypeface(Typeface.DEFAULT_BOLD);
+        val.setTextColor(ACCENT_CYAN);
+        box.addView(val);
+
+        TextView l = new TextView(this);
+        l.setText(label);
+        l.setTextSize(10);
+        l.setTextColor(TEXT_SUB);
+        box.addView(l);
+        return box;
+    }
+
+    private LinearLayout addCard(LinearLayout parent, int padH, int padV, int bottomMargin) {
         MaterialCardView card = new MaterialCardView(this);
         card.setCardBackgroundColor(CARD_BG);
         card.setStrokeColor(STROKE_CLR);
         card.setStrokeWidth(dp(1));
-        card.setRadius(dp(20));
+        card.setRadius(dp(18));
         card.setCardElevation(0);
 
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        clp.bottomMargin = dp(14);
+        clp.bottomMargin = bottomMargin;
         card.setLayoutParams(clp);
 
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
-        inner.setPadding(dp(18), dp(16), dp(18), dp(16));
+        inner.setPadding(padH, padV, padH, padV);
         card.addView(inner);
         parent.addView(card);
         return inner;
@@ -342,25 +525,25 @@ public class MainActivity extends AppCompatActivity {
     private void addCardHeader(LinearLayout parent, String title, String sub) {
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextSize(18);
+        t.setTextSize(16.5f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(TEXT_PRIMARY);
         parent.addView(t);
 
         TextView s = new TextView(this);
         s.setText(sub);
-        s.setTextSize(12.5f);
+        s.setTextSize(12);
         s.setTextColor(TEXT_SUB);
-        s.setPadding(0, dp(2), 0, dp(10));
+        s.setPadding(0, dp(2), 0, dp(8));
         parent.addView(s);
     }
 
     private View makeTile(String label, TextView valTv, TextView subTv, int rightMargin, int leftMargin) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(14), dp(12), dp(14), dp(12));
+        box.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(TILE_BG);
+        bg.setColor(CARD_BG);
         bg.setCornerRadius(dp(14));
         bg.setStroke(dp(1), STROKE_CLR);
         box.setBackground(bg);
@@ -372,57 +555,54 @@ public class MainActivity extends AppCompatActivity {
 
         TextView lbl = new TextView(this);
         lbl.setText(label);
-        lbl.setTextSize(10.5f);
+        lbl.setTextSize(10);
         lbl.setTypeface(Typeface.DEFAULT_BOLD);
         lbl.setTextColor(TEXT_SUB);
         box.addView(lbl);
 
         valTv.setText("--");
-        valTv.setTextSize(18);
+        valTv.setTextSize(16.5f);
         valTv.setTypeface(Typeface.DEFAULT_BOLD);
         valTv.setTextColor(TEXT_PRIMARY);
-        valTv.setPadding(0, dp(4), 0, dp(2));
+        valTv.setPadding(0, dp(2), 0, dp(1));
         box.addView(valTv);
 
         subTv.setText("");
-        subTv.setTextSize(11.5f);
+        subTv.setTextSize(11);
         subTv.setTextColor(ACCENT_CYAN);
         box.addView(subTv);
         return box;
     }
 
-    private void addSwitchRow(LinearLayout parent, String title, String sub, String key, Runnable onToggle) {
+    private void addSwitchRow(LinearLayout parent, String title, String sub, String key) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(8), 0, dp(8));
+        row.setPadding(0, dp(6), 0, dp(6));
 
         LinearLayout textCol = new LinearLayout(this);
         textCol.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.rightMargin = dp(12);
+        tlp.rightMargin = dp(10);
         textCol.setLayoutParams(tlp);
 
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextSize(15);
+        t.setTextSize(14);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(TEXT_PRIMARY);
         textCol.addView(t);
 
         TextView s = new TextView(this);
         s.setText(sub);
-        s.setTextSize(12);
+        s.setTextSize(11.5f);
         s.setTextColor(TEXT_SUB);
         textCol.addView(s);
         row.addView(textCol);
 
         MaterialSwitch sw = new MaterialSwitch(this);
         sw.setChecked(prefs.getBoolean(key, false));
-        sw.setOnCheckedChangeListener((b, checked) -> {
-            prefs.edit().putBoolean(key, checked).apply();
-            if (onToggle != null) onToggle.run();
-        });
+        sw.setOnCheckedChangeListener((b, checked) -> prefs.edit().putBoolean(key, checked).apply());
         row.addView(sw);
         parent.addView(row);
     }
@@ -448,39 +628,27 @@ public class MainActivity extends AppCompatActivity {
         int cur = clamp(prefs.getInt(key, min), min, max);
         TextView tv = new TextView(this);
         tv.setText(label + ": " + cur + suffix);
-        tv.setTextSize(13.5f);
+        tv.setTextSize(13);
         tv.setTextColor(ACCENT_CYAN);
-        tv.setPadding(0, dp(6), 0, 0);
+        tv.setPadding(0, dp(4), 0, 0);
         parent.addView(tv);
 
-        Slider slider = createSlider(min, max, step, cur, val -> {
+        parent.addView(createSlider(min, max, step, cur, val -> {
             tv.setText(label + ": " + val + suffix);
             prefs.edit().putInt(key, val).apply();
-        });
-        parent.addView(slider);
-    }
-
-    private MaterialButton makeFilledButton(String text, int bgColor, int textColor) {
-        MaterialButton b = new MaterialButton(this);
-        b.setText(text);
-        b.setTextSize(14);
-        b.setCornerRadius(dp(14));
-        b.setBackgroundTintList(ColorStateList.valueOf(bgColor));
-        b.setTextColor(textColor);
-        b.setPadding(0, dp(12), 0, dp(12));
-        return b;
+        }));
     }
 
     private MaterialButton makeOutlinedButton(String text) {
         MaterialButton b = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         b.setText(text);
-        b.setTextSize(13.5f);
-        b.setCornerRadius(dp(14));
+        b.setTextSize(13);
+        b.setCornerRadius(dp(12));
         b.setTextColor(TEXT_PRIMARY);
         b.setStrokeColor(ColorStateList.valueOf(STROKE_CLR));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(8);
+        lp.topMargin = dp(6);
         b.setLayoutParams(lp);
         return b;
     }
@@ -529,29 +697,26 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void renderHistory() {
-        historyContainer.removeAllViews();
         ChargeHistoryStore store = new ChargeHistoryStore(this);
+        kpiSessions.setText(String.valueOf(store.count()));
+        kpiGain.setText("+" + store.averageGain() + "%");
+        kpiAvgTime.setText(store.averageMinutes() + "m");
+
+        historyContainer.removeAllViews();
         List<String> items = store.formatted();
         if (items.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("अभी कोई चार्जिंग हिस्ट्री नहीं है। चार्जर कनेक्ट करने पर सेशन अपने-आप सेव होंगे।");
-            empty.setTextSize(13);
+            empty.setText("अभी कोई सेशन नहीं है। चार्जर कनेक्ट और डिस्कनेक्ट करने पर सेशन अपने-आप सेव होंगे।");
+            empty.setTextSize(12.5f);
             empty.setTextColor(TEXT_SUB);
-            empty.setPadding(0, dp(6), 0, dp(4));
+            empty.setPadding(0, dp(8), 0, dp(4));
             historyContainer.addView(empty);
             return;
         }
-        TextView summary = new TextView(this);
-        summary.setText("Sessions: " + store.count() + "  •  Avg Gain: +" + store.averageGain() + "%");
-        summary.setTextSize(12.5f);
-        summary.setTextColor(ACCENT_GREEN);
-        summary.setPadding(0, 0, 0, dp(10));
-        historyContainer.addView(summary);
-
         for (String item : items) {
             TextView row = new TextView(this);
             row.setText(item);
-            row.setTextSize(13);
+            row.setTextSize(12.5f);
             row.setTextColor(TEXT_PRIMARY);
             row.setPadding(dp(12), dp(10), dp(12), dp(10));
             GradientDrawable bg = new GradientDrawable();
@@ -568,8 +733,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        updateBatteryOptButton();
-        renderHistory();
+        updatePermissionButtons();
         statsTicker = new Runnable() {
             @Override public void run() {
                 refreshStats();
@@ -589,41 +753,67 @@ public class MainActivity extends AppCompatActivity {
         BatteryInfo b = BatteryInfo.read(this);
         int target = prefs.getInt(Prefs.TARGET_PERCENT, 80);
         int eta = b.estimatedMinutesToTarget(target);
-        String sub = eta > 0 ? ("~" + eta + " min to " + target + "%") : ("Target: " + target + "%");
+        String sub = eta > 0 ? ("~" + eta + " min to " + target + "%")
+                : (b.charging ? ("Target: " + target + "%") : "Zero-RAM Idle Mode");
         gaugeView.update(b.percent, target, b.charging, sub);
 
-        boolean active = prefs.getBoolean(Prefs.SERVICE_RUNNING, false);
+        boolean active = prefs.getBoolean(Prefs.SERVICE_RUNNING, false) && b.charging;
         GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setCornerRadius(dp(20));
+        pillBg.setCornerRadius(dp(16));
         pillBg.setColor(active ? 0x2610B981 : 0x2694A3B8);
         pillBg.setStroke(dp(1), active ? ACCENT_GREEN : STROKE_CLR);
         statusPill.setBackground(pillBg);
-        statusPill.setText(active ? "● ACTIVE" : "○ STANDBY");
+        statusPill.setText(active ? "⚡ ACTIVE" : "0 RAM");
         statusPill.setTextColor(active ? ACCENT_GREEN : TEXT_SUB);
+
+        if (ramStatusText != null) {
+            ramStatusText.setText(active
+                    ? "● Charger Connected: Monitoring Active"
+                    : "✓ Unplugged: Background Service STOPPED (0 RAM)");
+            ramStatusText.setTextColor(active ? ACCENT_CYAN : ACCENT_GREEN);
+        }
 
         tempVal.setText(String.format(Locale.US, "%.1f°C", b.temperatureExactC));
         tempSub.setText(b.tempBadge());
         tempSub.setTextColor(b.temperatureExactC >= 43 ? ACCENT_RED : (b.temperatureExactC >= 37 ? ACCENT_AMBER : ACCENT_GREEN));
 
         powerVal.setText(b.wattageW > 0.1 ? String.format(Locale.US, "%.1f W", b.wattageW) : (b.currentNowMa + " mA"));
-        powerSub.setText(b.currentNowMa + " mA");
+        powerSub.setText(b.speedLabel());
 
         voltVal.setText(String.format(Locale.US, "%.2f V", b.voltageMv / 1000.0));
         voltSub.setText(b.plugText());
 
         healthVal.setText(b.healthText());
-        healthSub.setText("Good".equals(b.healthText()) ? "Optimal" : "Check Battery");
+        int estCap = b.estimatedFullCapacityMah();
+        healthSub.setText(estCap > 0 ? ("~" + estCap + " mAh") : "Optimal");
         healthSub.setTextColor("Good".equals(b.healthText()) ? ACCENT_GREEN : ACCENT_AMBER);
+
+        if (capacityText != null) {
+            capacityText.setText(estCap > 0
+                    ? ("Estimated Full Capacity: ~" + estCap + " mAh\nHealth: " + b.healthText() + " • Temp: " + String.format(Locale.US, "%.1f°C", b.temperatureExactC))
+                    : ("Health: " + b.healthText() + " • Plug in charger to estimate full mAh capacity."));
+        }
     }
 
-    private void updateBatteryOptButton() {
-        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
-            battOptBtn.setText("✓ Battery Optimization Exempted");
-            battOptBtn.setTextColor(ACCENT_GREEN);
-        } else {
-            battOptBtn.setText("Battery Optimization बंद करें (Recommended)");
-            battOptBtn.setTextColor(TEXT_PRIMARY);
+    private void updatePermissionButtons() {
+        if (overlayBtn != null) {
+            if (PowerReceiver.canAutoLaunch(this)) {
+                overlayBtn.setText("✓ Auto-Open on Plug-in Ready");
+                overlayBtn.setTextColor(ACCENT_GREEN);
+            } else {
+                overlayBtn.setText("Enable Auto-Open Permission (Recommended)");
+                overlayBtn.setTextColor(ACCENT_AMBER);
+            }
+        }
+        if (battOptBtn != null) {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                battOptBtn.setText("✓ Battery Optimization Exempted");
+                battOptBtn.setTextColor(ACCENT_GREEN);
+            } else {
+                battOptBtn.setText("Battery Optimization बंद करें");
+                battOptBtn.setTextColor(TEXT_PRIMARY);
+            }
         }
     }
 
@@ -640,11 +830,25 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void startServiceIfCharging() {
+    private void syncServiceWithChargerState() {
         if (BatteryInfo.read(this).charging) {
             Intent i = new Intent(this, BatteryMonitorService.class);
             i.setAction(BatteryMonitorService.ACTION_START);
             ContextCompat.startForegroundService(this, i);
+        } else {
+            // Strict Zero-RAM enforcement
+            stopService(new Intent(this, BatteryMonitorService.class));
+            prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
+        }
+    }
+
+    private void openOverlaySettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            } catch (Exception ignored) {}
         }
     }
 
@@ -656,13 +860,5 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
         }
-    }
-
-    private void openNotificationSettings() {
-        try {
-            Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
-            i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
-            startActivity(i);
-        } catch (Exception ignored) {}
     }
 }

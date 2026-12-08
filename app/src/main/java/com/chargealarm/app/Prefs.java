@@ -13,8 +13,7 @@ public class Prefs {
     public static final String VIBRATE_ENABLED = "vibrate_enabled";
     public static final String FULL_CHARGE_ALARM = "full_charge_alarm";
     public static final String OVERCHARGE_REMINDER = "overcharge_reminder";
-    public static final String LOW_BATTERY_ENABLED = "low_battery_enabled";
-    public static final String LOW_BATTERY_PERCENT = "low_battery_percent";
+    public static final String SLOW_CHARGER_ALERT = "slow_charger_alert";
     public static final String TEMP_WARNING_ENABLED = "temp_warning_enabled";
     public static final String TEMP_WARNING_LEVEL = "temp_warning_level";
     public static final String ANTITHEFT_ENABLED = "antitheft_enabled";
@@ -28,7 +27,11 @@ public class Prefs {
     public static final String QUIET_END_HOUR = "quiet_end_hour";
     public static final String VOICE_ANNOUNCE_ENABLED = "voice_announce_enabled";
     public static final String ALARM_RINGTONE_URI = "alarm_ringtone_uri";
+    public static final String AUTO_OPEN_ON_PLUG = "auto_open_on_plug";
+    public static final String AUTO_CLOSE_ON_UNPLUG = "auto_close_on_unplug";
     public static final String SERVICE_RUNNING = "service_running";
+
+    public static final String ACTION_CLOSE_APP = "com.chargealarm.app.ACTION_CLOSE_APP";
 
     public static SharedPreferences get(Context c) {
         return c.getSharedPreferences(NAME, Context.MODE_PRIVATE);
@@ -42,8 +45,7 @@ public class Prefs {
         if (!p.contains(VIBRATE_ENABLED)) e.putBoolean(VIBRATE_ENABLED, true);
         if (!p.contains(FULL_CHARGE_ALARM)) e.putBoolean(FULL_CHARGE_ALARM, true);
         if (!p.contains(OVERCHARGE_REMINDER)) e.putBoolean(OVERCHARGE_REMINDER, true);
-        if (!p.contains(LOW_BATTERY_ENABLED)) e.putBoolean(LOW_BATTERY_ENABLED, true);
-        if (!p.contains(LOW_BATTERY_PERCENT)) e.putInt(LOW_BATTERY_PERCENT, 20);
+        if (!p.contains(SLOW_CHARGER_ALERT)) e.putBoolean(SLOW_CHARGER_ALERT, true);
         if (!p.contains(TEMP_WARNING_ENABLED)) e.putBoolean(TEMP_WARNING_ENABLED, true);
         if (!p.contains(TEMP_WARNING_LEVEL)) e.putInt(TEMP_WARNING_LEVEL, 45);
         if (!p.contains(ANTITHEFT_ENABLED)) e.putBoolean(ANTITHEFT_ENABLED, false);
@@ -57,6 +59,8 @@ public class Prefs {
         if (!p.contains(QUIET_END_HOUR)) e.putInt(QUIET_END_HOUR, 7);
         if (!p.contains(VOICE_ANNOUNCE_ENABLED)) e.putBoolean(VOICE_ANNOUNCE_ENABLED, true);
         if (!p.contains(ALARM_RINGTONE_URI)) e.putString(ALARM_RINGTONE_URI, "");
+        if (!p.contains(AUTO_OPEN_ON_PLUG)) e.putBoolean(AUTO_OPEN_ON_PLUG, true);
+        if (!p.contains(AUTO_CLOSE_ON_UNPLUG)) e.putBoolean(AUTO_CLOSE_ON_UNPLUG, true);
         e.apply();
     }
 

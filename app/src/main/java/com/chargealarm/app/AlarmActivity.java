@@ -94,7 +94,7 @@ public class AlarmActivity extends AppCompatActivity {
     }
 
     private void buildUi() {
-        boolean danger = "temp".equals(type) || "theft".equals(type) || "low".equals(type);
+        boolean danger = "temp".equals(type) || "theft".equals(type);
         int topColor = danger ? 0xFF3B0A14 : 0xFF0A192F;
         int bottomColor = 0xFF070B14;
         int accent = danger ? 0xFFEF4444 : 0xFF10B981;
@@ -108,7 +108,6 @@ public class AlarmActivity extends AppCompatActivity {
         root.setPadding(dp(28), dp(40), dp(28), dp(40));
         root.setBackground(bg);
 
-        // Animated glowing badge circle
         FrameLayout ringWrap = new FrameLayout(this);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(180), dp(180));
         rlp.bottomMargin = dp(28);
@@ -191,6 +190,8 @@ public class AlarmActivity extends AppCompatActivity {
                 String expected = Prefs.get(this).getString(Prefs.ANTITHEFT_PIN, "1234");
                 if (expected.equals(pinInput.getText().toString().trim())) {
                     stopAll();
+                    // Clean zero-RAM shutdown after unlocking anti-theft
+                    stopService(new Intent(this, BatteryMonitorService.class));
                     finish();
                 } else {
                     Toast.makeText(this, "गलत PIN! फिर से प्रयास करें", Toast.LENGTH_SHORT).show();
@@ -233,7 +234,6 @@ public class AlarmActivity extends AppCompatActivity {
             case "full": return "बैटरी 100% भर गई है। बैटरी हेल्थ बचाने के लिए चार्जर निकाल लें।";
             case "over": return "टारगेट से ज़्यादा चार्ज हो रहा है, कृपया चार्जर हटाएं।";
             case "temp": return "बैटरी ज़्यादा गरम हो रही है। चार्जर हटाकर फोन ठंडा होने दें।";
-            case "low": return "बैटरी कम है। कृपया चार्जर लगाएं।";
             case "theft": return "किसी ने आपका फोन चार्जर से निकाल दिया है!";
             case "test": return "यह टेस्ट अलार्म है — साउंड, वाइब्रेशन और UI सही से काम कर रहे हैं।";
             default: return "फोन को ओवरचार्ज से बचाने के लिए अब चार्जर निकाल लें।";
