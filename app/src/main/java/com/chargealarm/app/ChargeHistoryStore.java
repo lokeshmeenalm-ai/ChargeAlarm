@@ -89,6 +89,59 @@ public class ChargeHistoryStore {
         return scores;
     }
 
+    public String generateSmartAdvice(Context c) {
+        boolean hi = Prefs.isHindi(c);
+        try {
+            JSONArray arr = new JSONArray(prefs.getString("sessions", "[]"));
+            if (arr.length() == 0) {
+                return hi
+                        ? "• अभी चार्जिंग डेटा कम है। 2–3 सेशन पूरे होने पर यहाँ आपकी आदतों के अनुसार स्मार्ट सुझाव दिखेंगे।\n• टिप: बैटरी की लंबी उम्र के लिए 20% से 85% के बीच चार्ज करना सबसे बेहतर होता है।"
+                        : "• Not enough sessions yet. Complete 2–3 charges for personalized insights.\n• Tip: Keeping battery between 20% and 85% maximizes long-term health.";
+            }
+            int fullCount = 0, hotCount = 0, shortCount = 0, deepDischarge = 0;
+            for (int i = 0; i < arr.length() && i < 15; i++) {
+                JSONObject o = arr.getJSONObject(i);
+                int sp = o.optInt("sp", 50);
+                int ep = o.optInt("ep", 80);
+                int pt = o.optInt("pt", 34);
+                long mins = Math.max(0, (o.optLong("end") - o.optLong("start")) / 60000);
+                if (ep >= 98 || mins >= 180) fullCount++;
+                if (pt >= 42) hotCount++;
+                if (ep - sp > 0 && ep - sp < 18) shortCount++;
+                if (sp <= 12) deepDischarge++;
+            }
+            StringBuilder sb = new StringBuilder();
+            if (fullCount >= 2) {
+                sb.append(hi
+                        ? "• रात भर या बार-बार 100% तक चार्ज करने से बैटरी पर तनाव पड़ता है। टारगेट 80%–85% और 'स्मार्ट नाइट लिमिट' चालू रखें।\n"
+                        : "• Frequent 100% or overnight charges increase battery wear. Set target to 80%–85% and enable Smart Night Limit.\n");
+            }
+            if (hotCount >= 1) {
+                sb.append(hi
+                        ? "• चार्जिंग के दौरान तापमान 42°C+ गया है। तेज़ चार्जिंग के समय मोटा बैक कवर हटा दें और फोन इस्तेमाल न करें।\n"
+                        : "• High charging temperatures (42°C+) detected. Remove thick cases and avoid heavy use while charging.\n");
+            }
+            if (shortCount >= 3) {
+                sb.append(hi
+                        ? "• आप बार-बार कम समय के लिए चार्जर लगा रहे हैं। नियमित चार्जिंग शेड्यूल से बैटरी हेल्थ बेहतर रहती है।\n"
+                        : "• Frequent short top-ups detected. Using the Smart Charging Scheduler keeps cycles healthier.\n");
+            }
+            if (deepDischarge >= 2) {
+                sb.append(hi
+                        ? "• बैटरी कई बार 12% से नीचे गई है। 'लो बैटरी अलर्ट' 15%–20% पर सेट रखें।\n"
+                        : "• Battery dropped below 12% multiple times. Keep Low Battery Alert enabled at 15%–20%.\n");
+            }
+            if (sb.length() == 0) {
+                sb.append(hi
+                        ? "• बहुत बढ़िया! आपकी चार्जिंग आदतें और बैटरी का तापमान बिल्कुल सुरक्षित दायरे में हैं। इसी तरह 20%–85% नियम बनाए रखें।"
+                        : "• Great job! Your charging habits and temperatures are in the optimal healthy range.");
+            }
+            return sb.toString().trim();
+        } catch (Exception e) {
+            return hi ? "• बैटरी की सेहत के लिए 20% से 85% के बीच चार्ज करें।" : "• Charge between 20% and 85% for optimal longevity.";
+        }
+    }
+
     public void clear() {
         prefs.edit().remove("sessions").apply();
     }

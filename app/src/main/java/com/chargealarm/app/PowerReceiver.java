@@ -16,6 +16,11 @@ public class PowerReceiver extends BroadcastReceiver {
         String action = intent.getAction();
 
         if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
+            Prefs.get(context).edit()
+                    .putBoolean(Prefs.LOW_BATTERY_ALERTED, false)
+                    .putInt(Prefs.LAST_STANDBY_PCT, -1)
+                    .apply();
+
             Intent s = new Intent(context, BatteryMonitorService.class);
             s.setAction(BatteryMonitorService.ACTION_START);
             ContextCompat.startForegroundService(context, s);
@@ -36,9 +41,13 @@ public class PowerReceiver extends BroadcastReceiver {
                 s.setAction(BatteryMonitorService.ACTION_THEFT);
                 ContextCompat.startForegroundService(context, s);
             } else {
-                // Zero-RAM instant shutdown: stop service cleanly without waking a new FGS
                 context.stopService(new Intent(context, BatteryMonitorService.class));
                 Prefs.get(context).edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
+
+                if (Prefs.get(context).getBoolean(Prefs.PLUG_VOICE_ENABLED, true)
+                        && !Prefs.isQuietNow(context)) {
+                    VoiceAnnouncer.speakOnce(context, VoiceAnnouncer.disconnectedText(context));
+                }
 
                 if (Prefs.get(context).getBoolean(Prefs.AUTO_CLOSE_ON_UNPLUG, true)) {
                     Intent close = new Intent(Prefs.ACTION_CLOSE_APP);

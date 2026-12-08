@@ -99,7 +99,7 @@ public class AlarmActivity extends AppCompatActivity {
     private void buildUi() {
         boolean hi = Prefs.isHindi(this);
         boolean pinLocked = "theft".equals(type) || "motion".equals(type);
-        boolean danger = pinLocked || "temp".equals(type);
+        boolean danger = pinLocked || "temp".equals(type) || "low".equals(type);
         int topColor = danger ? 0xFF3B0A14 : 0xFF0A192F;
         int bottomColor = 0xFF070B14;
         int accent = danger ? 0xFFEF4444 : 0xFF10B981;
@@ -165,7 +165,7 @@ public class AlarmActivity extends AppCompatActivity {
         root.addView(title);
 
         TextView msg = new TextView(this);
-        msg.setText(messageFor(hi, type));
+        msg.setText(VoiceAnnouncer.alarmSpokenText(this, type, value));
         msg.setTextSize(15);
         msg.setTextColor(0xFFCBD5E1);
         msg.setGravity(Gravity.CENTER);
@@ -241,37 +241,6 @@ public class AlarmActivity extends AppCompatActivity {
         setContentView(root);
     }
 
-    private String messageFor(boolean hi, String t) {
-        switch (t) {
-            case "full": return hi ? "बैटरी 100% फुल हो गई है। बैटरी हेल्थ बचाने के लिए चार्जर निकाल लें।" : "Battery is 100% full. Unplug charger to protect battery health.";
-            case "over": return hi ? "टारगेट से ज़्यादा चार्ज हो रहा है, कृपया चार्जर हटाएं।" : "Charging past your target limit. Please unplug.";
-            case "temp": return hi ? "बैटरी ज़्यादा गरम हो रही है। चार्जर हटाकर फोन ठंडा होने दें।" : "Battery is overheating. Unplug and let it cool down.";
-            case "theft": return hi ? "किसी ने आपका फोन चार्जर से निकाल दिया है!" : "Someone unplugged your phone from the charger!";
-            case "motion": return hi ? "मोशन सेंसर अलर्ट: रखे हुए फोन को किसी ने छुआ या हिलाया है!" : "Motion sensor alert: Someone touched or moved your phone!";
-            case "night_limit": return hi ? "रात भर की स्मार्ट चार्जिंग सीमा (80%) पूरी हो गई है। चार्जर हटाएं।" : "Overnight smart charging cap (80%) reached. Unplug charger.";
-            case "milestone": return hi ? ("आपका कस्टम बैटरी लेवल (" + value + "%) पूरा हो गया है।") : ("Your custom battery milestone (" + value + "%) has been reached.");
-            case "test": return hi ? "यह टेस्ट अलार्म है — हिंदी वॉइस, साउंड और वाइब्रेशन सही काम कर रहे हैं।" : "Test alarm — voice, sound, and vibration are working properly.";
-            default: return hi ? "फोन को ओवरचार्ज से बचाने के लिए अब चार्जर निकाल लें।" : "Target reached. Unplug your charger now.";
-        }
-    }
-
-    private String spokenText(boolean hi, String t) {
-        if (hi) {
-            switch (t) {
-                case "full": return "बैटरी फुल हो गई है। कृपया चार्जर निकाल लें।";
-                case "over": return "चेतावनी। बैटरी " + value + " प्रतिशत से ज़्यादा ओवरचार्ज हो रही है।";
-                case "temp": return "सावधान। बैटरी बहुत गरम हो गई है। तापमान " + value + " डिग्री सेल्सियस है।";
-                case "theft": return "सावधान। चार्जर निकाल दिया गया है।";
-                case "motion": return "सावधान। किसी ने आपका फोन हिलाया है।";
-                case "night_limit": return "नाइट स्मार्ट चार्जिंग सीमा पूरी हो गई है। बैटरी " + value + " प्रतिशत है।";
-                case "milestone": return "बैटरी " + value + " प्रतिशत चार्ज हो गई है।";
-                case "test": return "यह चार्ज अलार्म का टेस्ट है। बैटरी " + value + " प्रतिशत है।";
-                default: return "बैटरी " + value + " प्रतिशत चार्ज हो गई है। कृपया चार्जर निकाल लें।";
-            }
-        }
-        return BatteryMonitorService.titleFor(this, t, value) + ". Please check your phone.";
-    }
-
     private void startVoiceAnnouncement() {
         if (!Prefs.get(this).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
         boolean hi = Prefs.isHindi(this);
@@ -285,7 +254,8 @@ public class AlarmActivity extends AppCompatActivity {
                 tts.setAudioAttributes(new AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
-                tts.speak(spokenText(hi, type), TextToSpeech.QUEUE_FLUSH, null, "charge_alarm_tts");
+                tts.speak(VoiceAnnouncer.alarmSpokenText(this, type, value),
+                        TextToSpeech.QUEUE_FLUSH, null, "charge_alarm_tts");
             }
         });
     }

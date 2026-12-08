@@ -64,7 +64,7 @@ public class MainActivity extends AppCompatActivity {
     private SharedPreferences prefs;
     private BatteryGaugeView gaugeView;
     private HealthChartView healthChartView;
-    private TextView statusPill, ramStatusText, capacityText;
+    private TextView statusPill, ramStatusText, capacityText, speedBanner, adviceText, schedSummaryText;
     private TextView tempVal, tempSub, powerVal, powerSub, voltVal, voltSub, healthVal, healthSub;
     private TextView targetLabel, ringtoneLabel, vibPatternLabel;
     private TextView kpiSessions, kpiGain, kpiAvgTime;
@@ -108,8 +108,8 @@ public class MainActivity extends AppCompatActivity {
         applyPalette();
         askNotificationPermission();
         syncServiceWithChargerState();
+        BatteryCheckReceiver.syncSchedule(this);
 
-        // Record initial health snapshot so weekly chart has live data immediately
         BatteryInfo b = BatteryInfo.read(this);
         new ChargeHistoryStore(this).recordHealthSnapshot(
                 BatteryMonitorService.computeHealthScore(b, b.temperatureC), b.temperatureC);
@@ -168,11 +168,11 @@ public class MainActivity extends AppCompatActivity {
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setBackgroundColor(bgMain);
 
-        // 1. Fixed Top Header Bar (with System Status Bar Insets fix!)
+        // 1. Fixed Top Header Bar
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(18), dp(14), dp(18), dp(10));
+        topBar.setPadding(dp(18), dp(14), dp(18), dp(8));
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -186,7 +186,7 @@ public class MainActivity extends AppCompatActivity {
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
-        appSub.setText(tr("ज़ीरो-रैम ऑटो गार्ड • v5.0", "Zero-RAM Auto Guard • v5.0"));
+        appSub.setText(tr("ज़ीरो-रैम ऑटो गार्ड • v6.0", "Zero-RAM Auto Guard • v6.0"));
         appSub.setTextSize(11.5f);
         appSub.setTextColor(textSub);
         titleCol.addView(appSub);
@@ -272,17 +272,16 @@ public class MainActivity extends AppCompatActivity {
             tabHistory.setVisibility(id == R.id.nav_history ? View.VISIBLE : View.GONE);
             tabSettings.setVisibility(id == R.id.nav_settings ? View.VISIBLE : View.GONE);
             if (id == R.id.nav_history) renderHistory();
-            if (id == R.id.nav_safety) updatePermissionButtons();
+            if (id == R.id.nav_safety) { updatePermissionButtons(); updateScheduleSummary(); }
             if (id == R.id.nav_settings) { updateRingtoneLabel(); updateVibLabel(); }
             return true;
         });
         shell.addView(nav, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        // Edge-to-Edge Window Insets Fix: prevents overlap with status bar / notch / gesture bar
         ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
             Insets sb = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            topBar.setPadding(dp(18), dp(12) + sb.top, dp(18), dp(10));
+            topBar.setPadding(dp(18), dp(12) + sb.top, dp(18), dp(8));
             nav.setPadding(0, 0, 0, sb.bottom);
             return insets;
         });
@@ -290,12 +289,23 @@ public class MainActivity extends AppCompatActivity {
         setContentView(shell);
     }
 
-    // TAB 1: Zero-Scroll Live Monitor Dashboard
+    // TAB 1: Zero-Scroll Monitor Dashboard + Fast Charging Detector Banner
     private View buildMonitorTab() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(4), dp(16), dp(12));
+        col.setPadding(dp(16), dp(2), dp(16), dp(10));
         col.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        // Fast Charging Detector Live Banner
+        speedBanner = new TextView(this);
+        speedBanner.setTextSize(12);
+        speedBanner.setTypeface(Typeface.DEFAULT_BOLD);
+        speedBanner.setGravity(Gravity.CENTER);
+        speedBanner.setPadding(dp(12), dp(6), dp(12), dp(6));
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sblp.bottomMargin = dp(4);
+        col.addView(speedBanner, sblp);
 
         LinearLayout gaugeWrap = new LinearLayout(this);
         gaugeWrap.setGravity(Gravity.CENTER);
@@ -323,7 +333,7 @@ public class MainActivity extends AppCompatActivity {
         row2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        r2lp.bottomMargin = dp(10);
+        r2lp.bottomMargin = dp(8);
         row2.setLayoutParams(r2lp);
 
         voltVal = new TextView(this); voltSub = new TextView(this);
@@ -332,7 +342,7 @@ public class MainActivity extends AppCompatActivity {
         row2.addView(makeTile(tr("हेल्थ", "HEALTH"), healthVal, healthSub, 0, dp(4)));
         col.addView(row2);
 
-        LinearLayout targetCard = addCard(col, dp(14), dp(12), 0);
+        LinearLayout targetCard = addCard(col, dp(14), dp(10), 0);
         LinearLayout topTarget = new LinearLayout(this);
         topTarget.setOrientation(LinearLayout.HORIZONTAL);
         topTarget.setGravity(Gravity.CENTER_VERTICAL);
@@ -340,7 +350,7 @@ public class MainActivity extends AppCompatActivity {
         int curTarget = clamp(prefs.getInt(Prefs.TARGET_PERCENT, 80), 10, 100);
         targetLabel = new TextView(this);
         targetLabel.setText(tr("टारगेट: ", "Target: ") + curTarget + "%");
-        targetLabel.setTextSize(15);
+        targetLabel.setTextSize(14.5f);
         targetLabel.setTypeface(Typeface.DEFAULT_BOLD);
         targetLabel.setTextColor(ACCENT_CYAN);
         topTarget.addView(targetLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -352,7 +362,7 @@ public class MainActivity extends AppCompatActivity {
             Chip chip = new Chip(this);
             chip.setText(pv + "%");
             chip.setTextSize(11.5f);
-            chip.setChipMinHeight(dp(28));
+            chip.setChipMinHeight(dp(26));
             chip.setEnsureMinTouchTargetSize(false);
             chip.setChipBackgroundColor(ColorStateList.valueOf(bgTile));
             chip.setChipStrokeColor(ColorStateList.valueOf(strokeClr));
@@ -378,35 +388,44 @@ public class MainActivity extends AppCompatActivity {
 
         return col;
     }
-
-    // TAB 2: Alarms, Hindi TTS & Custom % Alerts (with generous bottom padding!)
+    // TAB 2: Alarms, Low Battery, Custom % & Respectful Hindi Voice (Every feature has On/Off toggle!)
     private View buildAlarmsTab() {
         ScrollView sv = new ScrollView(this);
         sv.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(6), dp(16), dp(52));
+        col.setPadding(dp(16), dp(6), dp(16), dp(56));
         sv.addView(col);
 
         LinearLayout rulesCard = addCard(col, dp(16), dp(14), dp(12));
-        addCardHeader(rulesCard, tr("चार्जिंग अलार्म", "Charging Alerts"),
-                tr("तय स्तर और ओवरचार्ज सुरक्षा", "Smart target & overcharge alerts"));
+        addCardHeader(rulesCard, tr("चार्जिंग अलार्म कंट्रोल", "Charging Alarm Controls"),
+                tr("हर फीचर के लिए अलग ऑन/ऑफ स्विच", "Dedicated On/Off toggle for every alert"));
         addSwitchRow(rulesCard, tr("टारगेट चार्ज अलार्म", "Target Charge Alarm"),
-                tr("तय % पर पहुँचते ही अलार्म बजे", "Ring when target % is reached"), Prefs.MONITOR_ENABLED);
+                tr("तय % पर पहुँचते ही सम्मानजनक अलार्म बजे", "Alert when target % is reached"), Prefs.MONITOR_ENABLED, null);
         addSwitchRow(rulesCard, tr("फुल चार्ज (100%) अलार्म", "Full Charge (100%) Alarm"),
-                tr("100% पूरा होने पर अलग अलर्ट", "Separate alert at 100%"), Prefs.FULL_CHARGE_ALARM);
+                tr("100% पूरा होने पर सुरक्षित अलर्ट", "Alert when battery reaches 100%"), Prefs.FULL_CHARGE_ALARM, null);
         addSwitchRow(rulesCard, tr("ओवरचार्ज रिमाइंडर", "Overcharge Reminder"),
-                tr("टारगेट से +5% ज़्यादा होने पर अलर्ट", "Remind at +5% past target"), Prefs.OVERCHARGE_REMINDER);
+                tr("टारगेट से +5% ज़्यादा होने पर याद दिलाए", "Remind at +5% past target"), Prefs.OVERCHARGE_REMINDER, null);
         addSwitchRow(rulesCard, tr("स्लो चार्जर अलर्ट", "Slow Charger Alert"),
-                tr("केबल धीमा हो (<450mA) तो चेतावनी", "Warn if charging current <450mA"), Prefs.SLOW_CHARGER_ALERT);
+                tr("केबल धीमा हो (<450mA) तो चेतावनी", "Warn if charging current <450mA"), Prefs.SLOW_CHARGER_ALERT, null);
         addSwitchRow(rulesCard, tr("क्वाइट आवर्स (11 PM – 7 AM)", "Quiet Hours (11 PM – 7 AM)"),
-                tr("रात में तेज़ सायरन की जगह शांत वाइब्रेशन", "Gentle vibration during sleep hours"), Prefs.QUIET_HOURS_ENABLED);
+                tr("रात में तेज़ सायरन की जगह शांत वाइब्रेशन", "Gentle vibration during sleep hours"), Prefs.QUIET_HOURS_ENABLED, null);
 
-        // Custom Percentage Milestone Alerts Card
+        // Low Battery Alert Card
+        LinearLayout lowCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(lowCard, tr("लो बैटरी चार्जिंग अलर्ट", "Low Battery Charging Alert"),
+                tr("तय न्यूनतम % पर पहुँचते ही चार्ज लगाने का विनम्र अलर्ट", "Respectful voice & notification when battery is low"));
+        addSwitchRow(lowCard, tr("लो बैटरी अलर्ट चालू रखें", "Enable Low Battery Alert"),
+                tr("चार्जर न लगे होने पर तय स्तर से नीचे अलर्ट", "Alert when battery drops below limit"),
+                Prefs.LOW_BATTERY_ENABLED, () -> BatteryCheckReceiver.syncSchedule(this));
+        addSliderRow(lowCard, tr("न्यूनतम बैटरी स्तर", "Low Battery Level"), Prefs.LOW_BATTERY_PERCENT, 5, 40, 1, "%");
+
+        // Custom Percentage Milestone Alerts Card (with On/Off toggle!)
         LinearLayout customCard = addCard(col, dp(16), dp(14), dp(12));
         addCardHeader(customCard, tr("कस्टम प्रतिशत अलर्ट", "Custom % Alerts"),
-                tr("10%, 50%, 60% या किसी भी स्तर पर वॉइस/अलार्म अलर्ट (हटाने के लिए चिप टैप करें)",
-                   "Voice & alarm alerts at any custom % (tap chip to remove)"));
+                tr("10%, 50%, 60% या किसी भी स्तर पर वॉइस/अलार्म अलर्ट", "Alerts at any custom battery %"));
+        addSwitchRow(customCard, tr("कस्टम प्रतिशत अलर्ट चालू रखें", "Enable Custom % Alerts"),
+                tr("नीचे चुने गए सभी % स्तरों पर अलर्ट", "Trigger alerts at levels below"), Prefs.CUSTOM_ALERTS_ENABLED, null);
 
         customAlertsGroup = new ChipGroup(this);
         customAlertsGroup.setChipSpacingHorizontal(dp(6));
@@ -417,35 +436,38 @@ public class MainActivity extends AppCompatActivity {
         addCustomBtn.setOnClickListener(v -> showAddCustomAlertDialog());
         customCard.addView(addCustomBtn);
 
-        // Sound, Voice & Sliders Card
+        // Respectful Voice, Sound & Sliders Card
         LinearLayout expCard = addCard(col, dp(16), dp(14), dp(16));
-        addCardHeader(expCard, tr("साउंड, हिंदी वॉइस और कंट्रोल", "Voice, Sound & Controls"),
-                tr("वॉइस अनाउंसमेंट, वाइब्रेशन और टाइमर", "TTS, vibration, rising volume & timers"));
-        addSwitchRow(expCard, tr("वॉइस अनाउंसमेंट (हिंदी/Eng)", "Voice Announcement (TTS)"),
-                tr("बैटरी लेवल और अलर्ट बोलकर बताए", "Speaks alerts aloud clearly"), Prefs.VOICE_ANNOUNCE_ENABLED);
+        addCardHeader(expCard, tr("सम्मानजनक हिंदी वॉयस और साउंड", "Respectful Voice & Sound"),
+                tr("आदरपूर्ण हिंदी अनाउंसमेंट, वाइब्रेशन और टाइमर", "Polite TTS announcements, vibration & timers"));
+        addSwitchRow(expCard, tr("सम्मानजनक वॉयस अनाउंसमेंट (TTS)", "Respectful Voice Alerts (TTS)"),
+                tr("अलार्म के साथ विनम्र हिंदी/अंग्रेज़ी में बोलकर बताए", "Polite spoken alerts for all events"), Prefs.VOICE_ANNOUNCE_ENABLED, null);
+        addSwitchRow(expCard, tr("चार्जर जोड़ने/हटाने पर वॉयस", "Plug / Unplug Voice Greeting"),
+                tr("चार्जर जुड़ने पर 'नमस्ते' व ETA और हटाने पर सूचना", "Polite greeting with ETA on connect/disconnect"), Prefs.PLUG_VOICE_ENABLED, null);
         addSwitchRow(expCard, tr("वाइब्रेशन", "Vibration"),
-                tr("अलार्म के साथ वाइब्रेट करे", "Vibrate during alarm"), Prefs.VIBRATE_ENABLED);
+                tr("अलार्म के साथ वाइब्रेट करे", "Vibrate during alarm"), Prefs.VIBRATE_ENABLED, null);
         addSwitchRow(expCard, tr("धीरे-धीरे तेज़ आवाज़", "Rising Volume"),
-                tr("आवाज़ धीरे-धीरे बढ़े", "Gradually increase volume"), Prefs.RISING_VOLUME);
+                tr("आवाज़ धीरे-धीरे बढ़े", "Gradually increase volume"), Prefs.RISING_VOLUME, null);
         addSwitchRow(expCard, tr("फ्लैशलाइट ब्लिंक", "Flashlight Blink"),
-                tr("अलार्म के समय कैमरा फ्लैश ब्लिंक करे", "Blink camera torch on alarm"), Prefs.FLASHLIGHT_ENABLED);
+                tr("अलार्म के समय कैमरा फ्लैश ब्लिंक करे", "Blink camera torch on alarm"), Prefs.FLASHLIGHT_ENABLED, null);
         addSliderRow(expCard, tr("ऑटो-स्टॉप टाइमर", "Auto-Stop"), Prefs.AUTO_STOP_SECONDS, 15, 300, 15, "s");
         addSliderRow(expCard, tr("स्नूज़ समय", "Snooze"), Prefs.SNOOZE_MINUTES, 1, 30, 1, " min");
 
         return sv;
     }
 
-    // TAB 3: Auto & Safe (Zero-RAM, Motion Sensor Alarm, Smart Night Limit)
+    // TAB 3: Auto & Safe (Zero-RAM, Auto BG Control, Fast Charge Detector, Standby Drain, Scheduler, Motion & Anti-Theft)
     private View buildSafetyTab() {
         ScrollView sv = new ScrollView(this);
         sv.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(6), dp(16), dp(52));
+        col.setPadding(dp(16), dp(6), dp(16), dp(56));
         sv.addView(col);
 
+        // Zero-RAM & Auto Optimization Card
         LinearLayout autoCard = addCard(col, dp(16), dp(14), dp(12));
-        addCardHeader(autoCard, tr("ज़ीरो-रैम ऑटो इंजन", "Zero-RAM Auto Engine"),
+        addCardHeader(autoCard, tr("ज़ीरो-रैम और ऑटो कंट्रोल", "Zero-RAM & Auto Controls"),
                 tr("चार्जर लगते ही चालू, हटते ही बंद — 0 बैकग्राउंड RAM", "Starts on plug-in, shuts down on unplug"));
 
         ramStatusText = new TextView(this);
@@ -458,9 +480,17 @@ public class MainActivity extends AppCompatActivity {
         autoCard.addView(ramStatusText);
 
         addSwitchRow(autoCard, tr("चार्जर लगते ही ऑटो-ओपन", "Auto-Open on Plug-in"),
-                tr("चार्जर कनेक्ट होते ही ऐप स्क्रीन खुले", "Open app automatically when plugged in"), Prefs.AUTO_OPEN_ON_PLUG);
+                tr("चार्जर कनेक्ट होते ही ऐप स्क्रीन खुले", "Open app automatically when plugged in"), Prefs.AUTO_OPEN_ON_PLUG, null);
         addSwitchRow(autoCard, tr("चार्जर हटाते ही ऑटो-बंद", "Auto-Close on Unplug"),
-                tr("अनप्लग होते ही ऐप और सर्विस पूरी तरह बंद", "Close app & service immediately on unplug"), Prefs.AUTO_CLOSE_ON_UNPLUG);
+                tr("अनप्लग होते ही ऐप और सर्विस पूरी तरह बंद", "Close app & service immediately on unplug"), Prefs.AUTO_CLOSE_ON_UNPLUG, null);
+        addSwitchRow(autoCard, tr("ऑटो बैकग्राउंड टास्क कंट्रोल", "Auto Background Task Control"),
+                tr("चार्जर जुड़ते ही अनावश्यक बैकग्राउंड प्रोसेस बंद करे", "Clean background processes on plug-in for faster charge"), Prefs.AUTO_BG_CLEAN_ENABLED, null);
+        addSwitchRow(autoCard, tr("फास्ट चार्जिंग डिटेक्टर", "Fast Charging Detector"),
+                tr("डैशबोर्ड पर Fast / Slow चार्जिंग की लाइव पहचान", "Show live Fast / Slow charger detector banner"),
+                Prefs.FAST_CHARGE_DETECTOR_ENABLED, this::refreshStats);
+        addSwitchRow(autoCard, tr("स्टैंडबाय ड्रेन अलर्ट", "Standby Drain Alert"),
+                tr("स्क्रीन बंद होने पर बैटरी तेज़ी से घटे तो तुरंत अलर्ट", "Alert if battery drains abnormally while screen is off"),
+                Prefs.STANDBY_DRAIN_ENABLED, () -> BatteryCheckReceiver.syncSchedule(this));
 
         overlayBtn = makeOutlinedButton(tr("ऑटो-ओपन परमिशन चालू करें", "Enable Auto-Open Permission"));
         overlayBtn.setOnClickListener(v -> openOverlaySettings());
@@ -470,24 +500,43 @@ public class MainActivity extends AppCompatActivity {
         battOptBtn.setOnClickListener(v -> openBatterySettings());
         autoCard.addView(battOptBtn);
 
-        // Security, Motion Sensor & Smart Night Limit Card
+        // Smart Charging Scheduler Card
+        LinearLayout schedCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(schedCard, tr("स्मार्ट चार्जिंग शेड्यूलर", "Smart Charging Scheduler"),
+                tr("अपनी रोज़ाना दिनचर्या के अनुसार चार्जिंग समय और % तय करें", "Schedule charging target based on your daily routine"));
+        addSwitchRow(schedCard, tr("स्मार्ट शेड्यूलर चालू रखें", "Enable Smart Scheduler"),
+                tr("तय समय पर अपने-आप शेड्यूल्ड टारगेट % लागू होगा", "Auto-apply scheduled target % during set hours"),
+                Prefs.SCHEDULER_ENABLED, this::updateScheduleSummary);
+
+        schedSummaryText = new TextView(this);
+        schedSummaryText.setTextSize(12.5f);
+        schedSummaryText.setTextColor(ACCENT_CYAN);
+        schedSummaryText.setPadding(0, dp(4), 0, dp(4));
+        updateScheduleSummary();
+        schedCard.addView(schedSummaryText);
+
+        MaterialButton editSchedBtn = makeOutlinedButton(tr("📅 शेड्यूल समय और % बदलें", "📅 Edit Schedule Hours & Target"));
+        editSchedBtn.setOnClickListener(v -> showSchedulerDialog());
+        schedCard.addView(editSchedBtn);
+
+        // Security, Motion Sensor & Thermal Card
         LinearLayout safeCard = addCard(col, dp(16), dp(14), dp(12));
-        addCardHeader(safeCard, tr("सुरक्षा और स्मार्ट चार्जिंग", "Security & Smart Charging"),
-                tr("मोशन सेंसर, एंटी-थेफ्ट PIN और नाइट प्रोटेक्शन", "Motion guard, anti-theft PIN & overnight limit"));
+        addCardHeader(safeCard, tr("सुरक्षा और ओवरहीट गार्ड", "Security & Thermal Guard"),
+                tr("मोशन सेंसर, एंटी-थेफ्ट PIN और नाइट प्रोटेक्शन", "Motion guard, anti-theft PIN & overheat protection"));
 
         addSwitchRow(safeCard, tr("मोशन सेंसर अलार्म (PIN लॉक)", "Motion Sensor Alarm (PIN)"),
-                tr("चार्जर लगे होने पर भी फोन हिलाने पर अलार्म बजे", "Rings with PIN lock if phone is moved while charging"), Prefs.MOTION_ALARM_ENABLED);
+                tr("चार्जर लगे होने पर भी फोन हिलाने पर अलार्म बजे", "Rings with PIN lock if phone is moved while charging"), Prefs.MOTION_ALARM_ENABLED, null);
         addSwitchRow(safeCard, tr("एंटी-थेफ्ट चार्जर गार्ड (PIN लॉक)", "Anti-Theft Unplug Guard (PIN)"),
-                tr("चार्जर निकलते ही PIN-लॉक अलार्म बजे", "Rings with PIN lock if charger is unplugged"), Prefs.ANTITHEFT_ENABLED);
+                tr("चार्जर निकलते ही PIN-लॉक अलार्म बजे", "Rings with PIN lock if charger is unplugged"), Prefs.ANTITHEFT_ENABLED, null);
 
         MaterialButton pinBtn = makeOutlinedButton(tr("सुरक्षा PIN बदलें (डिफ़ॉल्ट: 1234)", "Change Security PIN (Default: 1234)"));
         pinBtn.setOnClickListener(v -> showPinDialog());
         safeCard.addView(pinBtn);
 
         addSwitchRow(safeCard, tr("स्मार्ट नाइट लिमिट (80% ऑटो-कट अलर्ट)", "Smart Overnight Limit (80%)"),
-                tr("रात 10 PM – 7 AM में 80% पर सुरक्षा अलर्ट", "Protects battery overnight at 80% cap"), Prefs.SMART_NIGHT_LIMIT);
+                tr("रात 10 PM – 7 AM में 80% पर सुरक्षा अलर्ट", "Protects battery overnight at 80% cap"), Prefs.SMART_NIGHT_LIMIT, null);
         addSwitchRow(safeCard, tr("ओवरहीट चेतावनी", "Overheat Warning"),
-                tr("बैटरी ज़्यादा गरम होने पर अलार्म", "Alert when battery gets too hot"), Prefs.TEMP_WARNING_ENABLED);
+                tr("बैटरी ज़्यादा गरम होने पर अलार्म", "Alert when battery gets too hot"), Prefs.TEMP_WARNING_ENABLED, null);
         addSliderRow(safeCard, tr("तापमान सीमा", "Temp Limit"), Prefs.TEMP_WARNING_LEVEL, 35, 60, 1, "°C");
 
         LinearLayout capCard = addCard(col, dp(16), dp(14), dp(12));
@@ -501,13 +550,13 @@ public class MainActivity extends AppCompatActivity {
         return sv;
     }
 
-    // TAB 4: History & Weekly Battery Health Chart
+    // TAB 4: History, Weekly Battery Health Chart + Smart Suggestions Panel
     private View buildHistoryTab() {
         ScrollView sv = new ScrollView(this);
         sv.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(6), dp(16), dp(52));
+        col.setPadding(dp(16), dp(6), dp(16), dp(56));
         sv.addView(col);
 
         LinearLayout kpiRow = new LinearLayout(this);
@@ -532,6 +581,16 @@ public class MainActivity extends AppCompatActivity {
         healthChartView = new HealthChartView(this);
         healthChartView.setDarkTheme(isDark);
         chartCard.addView(healthChartView);
+
+        // NEW: Smart Suggestions Panel (right below Weekly Battery Health Chart!)
+        LinearLayout adviceCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(adviceCard, tr("💡 स्मार्ट सुझाव पैनल", "💡 Smart Suggestions"),
+                tr("आपकी पिछली चार्जिंग आदतों का विश्लेषण", "Personalized insights from your charging history"));
+        adviceText = new TextView(this);
+        adviceText.setTextSize(13);
+        adviceText.setTextColor(textPrimary);
+        adviceText.setLineSpacing(dp(3), 1f);
+        adviceCard.addView(adviceText);
 
         // Recent Charging Sessions Card
         LinearLayout histCard = addCard(col, dp(16), dp(14), dp(12));
@@ -564,16 +623,15 @@ public class MainActivity extends AppCompatActivity {
         return sv;
     }
 
-    // TAB 5: Dedicated Settings Tab (Language, Theme, Customization)
+    // TAB 5: Settings Tab
     private View buildSettingsTab() {
         ScrollView sv = new ScrollView(this);
         sv.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(6), dp(16), dp(52));
+        col.setPadding(dp(16), dp(6), dp(16), dp(56));
         sv.addView(col);
 
-        // Language & Theme Card
         LinearLayout appearCard = addCard(col, dp(16), dp(14), dp(12));
         addCardHeader(appearCard, tr("भाषा और थीम", "Language & Appearance"),
                 tr("हिंदी / English और डार्क / लाइट मोड चुनें", "Switch language and Dark / Light mode"));
@@ -601,7 +659,6 @@ public class MainActivity extends AppCompatActivity {
         langRow.addView(enBtn, l2);
         appearCard.addView(langRow);
 
-        // Dark / Light Mode Toggle
         LinearLayout themeRow = new LinearLayout(this);
         themeRow.setOrientation(LinearLayout.HORIZONTAL);
         themeRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -632,7 +689,6 @@ public class MainActivity extends AppCompatActivity {
         themeRow.addView(darkSw);
         appearCard.addView(themeRow);
 
-        // Customization Card
         LinearLayout custCard = addCard(col, dp(16), dp(14), dp(12));
         addCardHeader(custCard, tr("कस्टमाइज़ेशन", "Customization"),
                 tr("डिफ़ॉल्ट अलार्म टोन, वाइब्रेशन पैटर्न और नोटिफिकेशन", "Default tone, vibration pattern & notifications"));
@@ -663,6 +719,50 @@ public class MainActivity extends AppCompatActivity {
         custCard.addView(notifBtn);
 
         return sv;
+    }
+    private void showSchedulerDialog() {
+        String[] presets = isHi
+                ? new String[]{
+                    "नाइट सेफ रूटीन (22:00 – 07:00 → 80%)",
+                    "सुबह ऑफिस रूटीन (06:00 – 09:00 → 90%)",
+                    "दिन का संतुलित रूटीन (09:00 – 21:00 → 85%)",
+                    "फुल ट्रैवल रूटीन (05:00 – 08:00 → 100%)"
+                }
+                : new String[]{
+                    "Night Safe Routine (22:00 – 07:00 → 80%)",
+                    "Morning Office Routine (06:00 – 09:00 → 90%)",
+                    "Day Balanced Routine (09:00 – 21:00 → 85%)",
+                    "Travel Full Routine (05:00 – 08:00 → 100%)"
+                };
+        new AlertDialog.Builder(this)
+                .setTitle(tr("चार्जिंग शेड्यूल चुनें", "Choose Charging Schedule"))
+                .setItems(presets, (d, which) -> {
+                    int s = 22, e = 7, t = 80;
+                    if (which == 1) { s = 6; e = 9; t = 90; }
+                    else if (which == 2) { s = 9; e = 21; t = 85; }
+                    else if (which == 3) { s = 5; e = 8; t = 100; }
+                    prefs.edit()
+                            .putBoolean(Prefs.SCHEDULER_ENABLED, true)
+                            .putInt(Prefs.SCHED_START_HOUR, s)
+                            .putInt(Prefs.SCHED_END_HOUR, e)
+                            .putInt(Prefs.SCHED_TARGET_PERCENT, t)
+                            .apply();
+                    updateScheduleSummary();
+                    Toast.makeText(this, tr("शेड्यूल सेव हो गया", "Schedule saved"), Toast.LENGTH_SHORT).show();
+                })
+                .show();
+    }
+
+    private void updateScheduleSummary() {
+        if (schedSummaryText == null) return;
+        boolean on = prefs.getBoolean(Prefs.SCHEDULER_ENABLED, false);
+        int s = prefs.getInt(Prefs.SCHED_START_HOUR, 22);
+        int e = prefs.getInt(Prefs.SCHED_END_HOUR, 7);
+        int t = prefs.getInt(Prefs.SCHED_TARGET_PERCENT, 80);
+        String window = String.format(Locale.US, "%02d:00 – %02d:00 → %d%%", s, e, t);
+        schedSummaryText.setText(on
+                ? (tr("सक्रिय शेड्यूल: ", "Active Schedule: ") + window)
+                : (tr("शेड्यूल बंद है (", "Schedule Off (") + window + ")"));
     }
 
     private void renderCustomAlertChips() {
@@ -807,7 +907,7 @@ public class MainActivity extends AppCompatActivity {
     private View makeTile(String label, TextView valTv, TextView subTv, int rightMargin, int leftMargin) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(12), dp(10), dp(12), dp(10));
+        box.setPadding(dp(12), dp(9), dp(12), dp(9));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgCard);
         bg.setCornerRadius(dp(14));
@@ -827,7 +927,7 @@ public class MainActivity extends AppCompatActivity {
         box.addView(lbl);
 
         valTv.setText("--");
-        valTv.setTextSize(16.5f);
+        valTv.setTextSize(16);
         valTv.setTypeface(Typeface.DEFAULT_BOLD);
         valTv.setTextColor(textPrimary);
         valTv.setPadding(0, dp(2), 0, dp(1));
@@ -840,7 +940,7 @@ public class MainActivity extends AppCompatActivity {
         return box;
     }
 
-    private void addSwitchRow(LinearLayout parent, String title, String sub, String key) {
+    private void addSwitchRow(LinearLayout parent, String title, String sub, String key, Runnable onToggle) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -868,7 +968,10 @@ public class MainActivity extends AppCompatActivity {
 
         MaterialSwitch sw = new MaterialSwitch(this);
         sw.setChecked(prefs.getBoolean(key, false));
-        sw.setOnCheckedChangeListener((b, checked) -> prefs.edit().putBoolean(key, checked).apply());
+        sw.setOnCheckedChangeListener((b, checked) -> {
+            prefs.edit().putBoolean(key, checked).apply();
+            if (onToggle != null) onToggle.run();
+        });
         row.addView(sw);
         parent.addView(row);
     }
@@ -973,6 +1076,9 @@ public class MainActivity extends AppCompatActivity {
         if (healthChartView != null) {
             healthChartView.setData(store.getHealthLabels(), store.getHealthScores());
         }
+        if (adviceText != null) {
+            adviceText.setText(store.generateSmartAdvice(this));
+        }
 
         historyContainer.removeAllViews();
         List<String> items = store.formatted();
@@ -1002,11 +1108,11 @@ public class MainActivity extends AppCompatActivity {
             historyContainer.addView(row, lp);
         }
     }
-
     @Override
     protected void onResume() {
         super.onResume();
         updatePermissionButtons();
+        updateScheduleSummary();
         statsTicker = new Runnable() {
             @Override public void run() {
                 refreshStats();
@@ -1024,11 +1130,53 @@ public class MainActivity extends AppCompatActivity {
 
     private void refreshStats() {
         BatteryInfo b = BatteryInfo.read(this);
-        int target = prefs.getInt(Prefs.TARGET_PERCENT, 80);
+        int target = Prefs.effectiveTargetPercent(this);
         int eta = b.estimatedMinutesToTarget(target);
-        String sub = eta > 0 ? ("~" + eta + " min → " + target + "%")
-                : (b.charging ? (tr("टारगेट: ", "Target: ") + target + "%") : tr("ज़ीरो-रैम आइडल मोड", "Zero-RAM Idle"));
+        String schedTag = Prefs.isInScheduleWindow(this) ? " 📅" : "";
+        String sub = eta > 0 ? ("~" + eta + " min → " + target + "%" + schedTag)
+                : (b.charging ? (tr("टारगेट: ", "Target: ") + target + "%" + schedTag) : tr("ज़ीरो-रैम आइडल मोड", "Zero-RAM Idle"));
         gaugeView.update(b.percent, target, b.charging, sub);
+
+        // Fast Charging Detector Live Banner
+        if (speedBanner != null) {
+            if (prefs.getBoolean(Prefs.FAST_CHARGE_DETECTOR_ENABLED, true)) {
+                speedBanner.setVisibility(View.VISIBLE);
+                GradientDrawable sbg = new GradientDrawable();
+                sbg.setCornerRadius(dp(12));
+                if (!b.charging) {
+                    sbg.setColor(0x1894A3B8);
+                    sbg.setStroke(dp(1), strokeClr);
+                    speedBanner.setText(tr("⚡ फास्ट चार्जिंग डिटेक्टर तैयार — चार्जर जोड़ें", "⚡ Fast Charging Detector Ready — Plug In"));
+                    speedBanner.setTextColor(textSub);
+                } else if (b.wattageW >= 25.0) {
+                    sbg.setColor(0x2610B981);
+                    sbg.setStroke(dp(1), ACCENT_GREEN);
+                    speedBanner.setText(tr("⚡ सुपर फास्ट चार्जिंग चालू है", "⚡ Super Fast Charging")
+                            + String.format(Locale.US, " (%.1f W)", b.wattageW));
+                    speedBanner.setTextColor(ACCENT_GREEN);
+                } else if (b.wattageW >= 12.0 || b.currentNowMa >= 2200) {
+                    sbg.setColor(0x260EA5E9);
+                    sbg.setStroke(dp(1), ACCENT_CYAN);
+                    speedBanner.setText(tr("⚡ फास्ट चार्जिंग चालू है", "⚡ Fast Charging")
+                            + String.format(Locale.US, " (%.1f W)", b.wattageW));
+                    speedBanner.setTextColor(ACCENT_CYAN);
+                } else if (b.wattageW >= 5.0 || b.currentNowMa >= 900) {
+                    sbg.setColor(0x26F59E0B);
+                    sbg.setStroke(dp(1), ACCENT_AMBER);
+                    speedBanner.setText(tr("● सामान्य चार्जिंग", "● Normal Charging")
+                            + String.format(Locale.US, " (%.1f W)", b.wattageW));
+                    speedBanner.setTextColor(ACCENT_AMBER);
+                } else {
+                    sbg.setColor(0x26EF4444);
+                    sbg.setStroke(dp(1), ACCENT_RED);
+                    speedBanner.setText(tr("⚠ धीमी चार्जिंग — कृपया केबल/एडॉप्टर जाँचें", "⚠ Slow Charging — Check Cable/Adapter"));
+                    speedBanner.setTextColor(ACCENT_RED);
+                }
+                speedBanner.setBackground(sbg);
+            } else {
+                speedBanner.setVisibility(View.GONE);
+            }
+        }
 
         boolean active = prefs.getBoolean(Prefs.SERVICE_RUNNING, false) && b.charging;
         GradientDrawable pillBg = new GradientDrawable();

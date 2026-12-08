@@ -18,7 +18,20 @@ public class Prefs {
     public static final String FULL_CHARGE_ALARM = "full_charge_alarm";
     public static final String OVERCHARGE_REMINDER = "overcharge_reminder";
     public static final String SLOW_CHARGER_ALERT = "slow_charger_alert";
+    public static final String CUSTOM_ALERTS_ENABLED = "custom_alerts_enabled";
     public static final String CUSTOM_ALERTS = "custom_alerts";
+    public static final String LOW_BATTERY_ENABLED = "low_battery_enabled";
+    public static final String LOW_BATTERY_PERCENT = "low_battery_percent";
+    public static final String LOW_BATTERY_ALERTED = "low_battery_alerted";
+    public static final String STANDBY_DRAIN_ENABLED = "standby_drain_enabled";
+    public static final String LAST_STANDBY_PCT = "last_standby_pct";
+    public static final String LAST_STANDBY_TIME = "last_standby_time";
+    public static final String AUTO_BG_CLEAN_ENABLED = "auto_bg_clean_enabled";
+    public static final String FAST_CHARGE_DETECTOR_ENABLED = "fast_charge_detector_enabled";
+    public static final String SCHEDULER_ENABLED = "scheduler_enabled";
+    public static final String SCHED_START_HOUR = "sched_start_hour";
+    public static final String SCHED_END_HOUR = "sched_end_hour";
+    public static final String SCHED_TARGET_PERCENT = "sched_target_percent";
     public static final String TEMP_WARNING_ENABLED = "temp_warning_enabled";
     public static final String TEMP_WARNING_LEVEL = "temp_warning_level";
     public static final String ANTITHEFT_ENABLED = "antitheft_enabled";
@@ -33,6 +46,7 @@ public class Prefs {
     public static final String QUIET_START_HOUR = "quiet_start_hour";
     public static final String QUIET_END_HOUR = "quiet_end_hour";
     public static final String VOICE_ANNOUNCE_ENABLED = "voice_announce_enabled";
+    public static final String PLUG_VOICE_ENABLED = "plug_voice_enabled";
     public static final String ALARM_RINGTONE_URI = "alarm_ringtone_uri";
     public static final String AUTO_OPEN_ON_PLUG = "auto_open_on_plug";
     public static final String AUTO_CLOSE_ON_UNPLUG = "auto_close_on_unplug";
@@ -56,7 +70,17 @@ public class Prefs {
         if (!p.contains(FULL_CHARGE_ALARM)) e.putBoolean(FULL_CHARGE_ALARM, true);
         if (!p.contains(OVERCHARGE_REMINDER)) e.putBoolean(OVERCHARGE_REMINDER, true);
         if (!p.contains(SLOW_CHARGER_ALERT)) e.putBoolean(SLOW_CHARGER_ALERT, true);
+        if (!p.contains(CUSTOM_ALERTS_ENABLED)) e.putBoolean(CUSTOM_ALERTS_ENABLED, true);
         if (!p.contains(CUSTOM_ALERTS)) e.putString(CUSTOM_ALERTS, "50,90");
+        if (!p.contains(LOW_BATTERY_ENABLED)) e.putBoolean(LOW_BATTERY_ENABLED, true);
+        if (!p.contains(LOW_BATTERY_PERCENT)) e.putInt(LOW_BATTERY_PERCENT, 15);
+        if (!p.contains(STANDBY_DRAIN_ENABLED)) e.putBoolean(STANDBY_DRAIN_ENABLED, true);
+        if (!p.contains(AUTO_BG_CLEAN_ENABLED)) e.putBoolean(AUTO_BG_CLEAN_ENABLED, true);
+        if (!p.contains(FAST_CHARGE_DETECTOR_ENABLED)) e.putBoolean(FAST_CHARGE_DETECTOR_ENABLED, true);
+        if (!p.contains(SCHEDULER_ENABLED)) e.putBoolean(SCHEDULER_ENABLED, false);
+        if (!p.contains(SCHED_START_HOUR)) e.putInt(SCHED_START_HOUR, 22);
+        if (!p.contains(SCHED_END_HOUR)) e.putInt(SCHED_END_HOUR, 7);
+        if (!p.contains(SCHED_TARGET_PERCENT)) e.putInt(SCHED_TARGET_PERCENT, 80);
         if (!p.contains(TEMP_WARNING_ENABLED)) e.putBoolean(TEMP_WARNING_ENABLED, true);
         if (!p.contains(TEMP_WARNING_LEVEL)) e.putInt(TEMP_WARNING_LEVEL, 45);
         if (!p.contains(ANTITHEFT_ENABLED)) e.putBoolean(ANTITHEFT_ENABLED, false);
@@ -71,6 +95,7 @@ public class Prefs {
         if (!p.contains(QUIET_START_HOUR)) e.putInt(QUIET_START_HOUR, 23);
         if (!p.contains(QUIET_END_HOUR)) e.putInt(QUIET_END_HOUR, 7);
         if (!p.contains(VOICE_ANNOUNCE_ENABLED)) e.putBoolean(VOICE_ANNOUNCE_ENABLED, true);
+        if (!p.contains(PLUG_VOICE_ENABLED)) e.putBoolean(PLUG_VOICE_ENABLED, true);
         if (!p.contains(ALARM_RINGTONE_URI)) e.putString(ALARM_RINGTONE_URI, "");
         if (!p.contains(AUTO_OPEN_ON_PLUG)) e.putBoolean(AUTO_OPEN_ON_PLUG, true);
         if (!p.contains(AUTO_CLOSE_ON_UNPLUG)) e.putBoolean(AUTO_CLOSE_ON_UNPLUG, true);
@@ -90,16 +115,32 @@ public class Prefs {
     public static boolean isQuietNow(Context c) {
         SharedPreferences p = get(c);
         if (!p.getBoolean(QUIET_HOURS_ENABLED, false)) return false;
-        int start = p.getInt(QUIET_START_HOUR, 23);
-        int end = p.getInt(QUIET_END_HOUR, 7);
-        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        if (start > end) return hour >= start || hour < end;
-        return hour >= start && hour < end;
+        return isHourInRange(p.getInt(QUIET_START_HOUR, 23), p.getInt(QUIET_END_HOUR, 7));
+    }
+
+    public static boolean isInScheduleWindow(Context c) {
+        SharedPreferences p = get(c);
+        if (!p.getBoolean(SCHEDULER_ENABLED, false)) return false;
+        return isHourInRange(p.getInt(SCHED_START_HOUR, 22), p.getInt(SCHED_END_HOUR, 7));
+    }
+
+    public static int effectiveTargetPercent(Context c) {
+        SharedPreferences p = get(c);
+        if (isInScheduleWindow(c)) {
+            return p.getInt(SCHED_TARGET_PERCENT, 80);
+        }
+        return p.getInt(TARGET_PERCENT, 80);
     }
 
     public static boolean isNightNow() {
+        return isHourInRange(22, 7);
+    }
+
+    private static boolean isHourInRange(int start, int end) {
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        return hour >= 22 || hour < 7;
+        if (start > end) return hour >= start || hour < end;
+        if (start == end) return true;
+        return hour >= start && hour < end;
     }
 
     public static List<Integer> getCustomAlertLevels(Context c) {
@@ -129,10 +170,10 @@ public class Prefs {
     public static long[] getVibrationPattern(Context c) {
         int mode = get(c).getInt(VIBRATION_PATTERN, 0);
         switch (mode) {
-            case 1: return new long[]{0, 200, 150, 200, 150, 200, 300, 600, 150, 600, 150, 600}; // SOS
-            case 2: return new long[]{0, 300, 600, 300, 600}; // Gentle
-            case 3: return new long[]{0, 150, 100, 150, 100, 150, 100}; // Rapid
-            default: return new long[]{0, 600, 300, 600, 300, 900}; // Strong Pulse
+            case 1: return new long[]{0, 200, 150, 200, 150, 200, 300, 600, 150, 600, 150, 600};
+            case 2: return new long[]{0, 300, 600, 300, 600};
+            case 3: return new long[]{0, 150, 100, 150, 100, 150, 100};
+            default: return new long[]{0, 600, 300, 600, 300, 900};
         }
     }
 }

@@ -86,6 +86,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     }
 
     private void startMonitoring(BatteryInfo b) {
+        boolean alreadyRunning = registered;
         targetFired = fullFired = overFired = tempFired = slowFired = motionFired = nightFired = false;
         firedMilestones.clear();
         sessionSaved = false;
@@ -101,6 +102,18 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         }
         syncMotionSensor();
         startForeground(N_MONITOR, monitorNotification(b));
+
+        if (!alreadyRunning) {
+            // Auto Background Task Control on charger plug-in
+            if (prefs.getBoolean(Prefs.AUTO_BG_CLEAN_ENABLED, true)) {
+                BackgroundTaskOptimizer.clean(this);
+            }
+            // Respectful Hindi/English voice greeting on charger connect
+            if (prefs.getBoolean(Prefs.PLUG_VOICE_ENABLED, true) && !Prefs.isQuietNow(this)) {
+                int etaFull = b.estimatedMinutesToTarget(100);
+                VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.connectedText(this, etaFull));
+            }
+        }
     }
 
     private void syncMotionSensor() {
@@ -121,7 +134,6 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     @Override
     public void onSensorChanged(SensorEvent event) {
         if (motionFired || !prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false)) return;
-        // 5-second grace period after plugging in so user can place the phone down
         if (System.currentTimeMillis() - sessionStart < 5000) return;
 
         float x = event.values[0], y = event.values[1], z = event.values[2];
@@ -199,9 +211,8 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         startForeground(N_MONITOR, monitorNotification(b));
 
         boolean monitor = prefs.getBoolean(Prefs.MONITOR_ENABLED, true);
-        int target = prefs.getInt(Prefs.TARGET_PERCENT, 80);
+        int target = Prefs.effectiveTargetPercent(this);
 
-        // Smart Night Limit (80% overnight cap)
         if (prefs.getBoolean(Prefs.SMART_NIGHT_LIMIT, false) && Prefs.isNightNow()) {
             if (!nightFired && b.percent >= 80) {
                 nightFired = true;
@@ -228,11 +239,12 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             fireAlarm(b.temperatureC, "temp");
         }
 
-        // Custom percentage milestone alerts (e.g. 10%, 50%, 60%, 90%)
-        for (int lvl : Prefs.getCustomAlertLevels(this)) {
-            if (lvl != target && lvl > sessionStartPct && b.percent >= lvl && !firedMilestones.contains(lvl)) {
-                firedMilestones.add(lvl);
-                fireAlarm(lvl, "milestone");
+        if (prefs.getBoolean(Prefs.CUSTOM_ALERTS_ENABLED, true)) {
+            for (int lvl : Prefs.getCustomAlertLevels(this)) {
+                if (lvl != target && lvl > sessionStartPct && b.percent >= lvl && !firedMilestones.contains(lvl)) {
+                    firedMilestones.add(lvl);
+                    fireAlarm(lvl, "milestone");
+                }
             }
         }
 
@@ -295,12 +307,13 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             case "full": return hi ? "बैटरी 100% फुल हो गई" : "Battery 100% Full";
             case "over": return hi ? (value + "% — ओवरचार्जिंग अलर्ट") : (value + "% — Overcharging");
             case "temp": return hi ? ("ओवरहीट अलर्ट: " + value + "°C") : ("Overheat Alert: " + value + "°C");
-            case "theft": return hi ? "चार्जर निकाल दिया गया!" : "Charger Unplugged!";
+            case "theft": return hi ? "चार्जर हटा दिया गया!" : "Charger Unplugged!";
             case "motion": return hi ? "मोशन अलर्ट: फोन हिलाया गया!" : "Motion Alert: Phone Moved!";
-            case "night_limit": return hi ? ("नाइट स्मार्ट लिमिट (" + value + "%)") : ("Smart Night Limit (" + value + "%)");
+            case "night_limit": return hi ? ("स्मार्ट नाइट लिमिट (" + value + "%)") : ("Smart Night Limit (" + value + "%)");
             case "milestone": return hi ? ("कस्टम अलर्ट: बैटरी " + value + "%") : ("Custom Alert: " + value + "% Reached");
+            case "low": return hi ? ("लो बैटरी अलर्ट: " + value + "%") : ("Low Battery: " + value + "%");
             case "test": return hi ? ("टेस्ट अलार्म (" + value + "%)") : ("Test Alarm (" + value + "%)");
-            default: return hi ? ("बैटरी " + value + "% चार्ज हो गई") : (value + "% Target Reached");
+            default: return hi ? ("निर्धारित स्तर पूरा: " + value + "%") : (value + "% Target Reached");
         }
     }
 
@@ -309,10 +322,11 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                 new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        int target = prefs.getInt(Prefs.TARGET_PERCENT, 80);
+        int target = Prefs.effectiveTargetPercent(this);
         boolean hi = Prefs.isHindi(this);
-        String text = String.format(Locale.US, "%d%% • %.1f°C • %s • Target %d%%",
-                b.percent, b.temperatureExactC, b.speedLabel(), target);
+        String schedTag = Prefs.isInScheduleWindow(this) ? " • 📅" : "";
+        String text = String.format(Locale.US, "%d%% • %.1f°C • %s • Target %d%%%s",
+                b.percent, b.temperatureExactC, b.speedLabel(), target, schedTag);
         int eta = b.estimatedMinutesToTarget(target);
         if (eta > 0) text += " • ~" + eta + "m";
 
