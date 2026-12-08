@@ -37,6 +37,58 @@ public class ChargeHistoryStore {
         } catch (Exception ignored) {}
     }
 
+    public void recordHealthSnapshot(int score, int tempC) {
+        try {
+            int clamped = Math.max(50, Math.min(100, score));
+            String dayKey = new SimpleDateFormat("dd MMM", Locale.US).format(new Date());
+            JSONArray arr = new JSONArray(prefs.getString("health_points", "[]"));
+            JSONArray out = new JSONArray();
+            boolean updated = false;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (dayKey.equals(o.optString("d"))) {
+                    o.put("s", clamped);
+                    o.put("t", tempC);
+                    updated = true;
+                }
+                out.put(o);
+            }
+            if (!updated) {
+                JSONObject n = new JSONObject();
+                n.put("d", dayKey);
+                n.put("s", clamped);
+                n.put("t", tempC);
+                out.put(n);
+            }
+            JSONArray trimmed = new JSONArray();
+            int start = Math.max(0, out.length() - 7);
+            for (int i = start; i < out.length(); i++) trimmed.put(out.get(i));
+            prefs.edit().putString("health_points", trimmed.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public List<String> getHealthLabels() {
+        List<String> labels = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString("health_points", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                labels.add(arr.getJSONObject(i).optString("d", "D" + (i + 1)));
+            }
+        } catch (Exception ignored) {}
+        return labels;
+    }
+
+    public List<Integer> getHealthScores() {
+        List<Integer> scores = new ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString("health_points", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                scores.add(arr.getJSONObject(i).optInt("s", 95));
+            }
+        } catch (Exception ignored) {}
+        return scores;
+    }
+
     public void clear() {
         prefs.edit().remove("sessions").apply();
     }

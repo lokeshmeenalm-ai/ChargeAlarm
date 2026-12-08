@@ -10,14 +10,20 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.IBinder;
 
 import androidx.core.app.NotificationCompat;
 
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 
-public class BatteryMonitorService extends Service {
+public class BatteryMonitorService extends Service implements SensorEventListener {
 
     public static final String ACTION_START = "ACTION_START";
     public static final String ACTION_STOP = "ACTION_STOP";
@@ -30,15 +36,18 @@ public class BatteryMonitorService extends Service {
     private static final int N_SLOW = 2003;
 
     private boolean registered = false;
-    private boolean targetFired, fullFired, overFired, tempFired, slowFired;
+    private boolean sensorRegistered = false;
+    private boolean targetFired, fullFired, overFired, tempFired, slowFired, motionFired, nightFired;
     private boolean sessionSaved = false;
     private long sessionStart;
     private int sessionStartPct;
     private int peakTempC;
     private String sessionPlug = "AC";
+    private final Set<Integer> firedMilestones = new HashSet<>();
 
     private SharedPreferences prefs;
     private ChargeHistoryStore history;
+    private SensorManager sensorManager;
 
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { handle(i); }
@@ -50,6 +59,7 @@ public class BatteryMonitorService extends Service {
         Prefs.ensureDefaults(this);
         prefs = Prefs.get(this);
         history = new ChargeHistoryStore(this);
+        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         createChannels();
     }
 
@@ -68,7 +78,6 @@ public class BatteryMonitorService extends Service {
         }
         BatteryInfo b = BatteryInfo.read(this);
         if (!b.charging) {
-            // Strict Zero-RAM rule: never stay alive when not charging
             stopMonitoring();
             return START_NOT_STICKY;
         }
@@ -77,26 +86,72 @@ public class BatteryMonitorService extends Service {
     }
 
     private void startMonitoring(BatteryInfo b) {
-        targetFired = fullFired = overFired = tempFired = slowFired = false;
+        targetFired = fullFired = overFired = tempFired = slowFired = motionFired = nightFired = false;
+        firedMilestones.clear();
         sessionSaved = false;
         sessionStart = System.currentTimeMillis();
         sessionStartPct = b.percent;
         peakTempC = b.temperatureC;
         sessionPlug = b.plugText();
         prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, true).apply();
+
         if (!registered) {
             registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             registered = true;
         }
+        syncMotionSensor();
         startForeground(N_MONITOR, monitorNotification(b));
     }
+
+    private void syncMotionSensor() {
+        if (sensorManager == null) return;
+        boolean wantMotion = prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false);
+        if (wantMotion && !sensorRegistered) {
+            Sensor accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            if (accel != null) {
+                sensorManager.registerListener(this, accel, SensorManager.SENSOR_DELAY_NORMAL);
+                sensorRegistered = true;
+            }
+        } else if (!wantMotion && sensorRegistered) {
+            sensorManager.unregisterListener(this);
+            sensorRegistered = false;
+        }
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (motionFired || !prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false)) return;
+        // 5-second grace period after plugging in so user can place the phone down
+        if (System.currentTimeMillis() - sessionStart < 5000) return;
+
+        float x = event.values[0], y = event.values[1], z = event.values[2];
+        double mag = Math.sqrt(x * x + y * y + z * z);
+        double delta = Math.abs(mag - SensorManager.GRAVITY_EARTH);
+        if (delta > 2.8) {
+            motionFired = true;
+            fireAlarm(BatteryInfo.read(this).percent, "motion");
+        }
+    }
+
+    @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     private void saveHistoryOnce() {
         if (!sessionSaved && sessionStart > 0) {
             sessionSaved = true;
+            BatteryInfo b = BatteryInfo.read(this);
             history.addSession(sessionStart, System.currentTimeMillis(),
-                    sessionStartPct, BatteryInfo.read(this).percent, peakTempC, sessionPlug);
+                    sessionStartPct, b.percent, peakTempC, sessionPlug);
+            int score = computeHealthScore(b, peakTempC);
+            history.recordHealthSnapshot(score, peakTempC);
         }
+    }
+
+    public static int computeHealthScore(BatteryInfo b, int peakTemp) {
+        int score = 96;
+        if (!"Good".equals(b.healthText())) score -= 18;
+        if (peakTemp >= 45) score -= 8;
+        else if (peakTemp >= 41) score -= 4;
+        return Math.max(60, Math.min(100, score));
     }
 
     private void stopMonitoring() {
@@ -105,6 +160,10 @@ public class BatteryMonitorService extends Service {
         if (registered) {
             try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
             registered = false;
+        }
+        if (sensorRegistered && sensorManager != null) {
+            try { sensorManager.unregisterListener(this); } catch (Exception ignored) {}
+            sensorRegistered = false;
         }
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
@@ -117,6 +176,10 @@ public class BatteryMonitorService extends Service {
         if (registered) {
             try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
             registered = false;
+        }
+        if (sensorRegistered && sensorManager != null) {
+            try { sensorManager.unregisterListener(this); } catch (Exception ignored) {}
+            sensorRegistered = false;
         }
         super.onDestroy();
     }
@@ -132,10 +195,19 @@ public class BatteryMonitorService extends Service {
             return;
         }
 
+        syncMotionSensor();
         startForeground(N_MONITOR, monitorNotification(b));
 
         boolean monitor = prefs.getBoolean(Prefs.MONITOR_ENABLED, true);
         int target = prefs.getInt(Prefs.TARGET_PERCENT, 80);
+
+        // Smart Night Limit (80% overnight cap)
+        if (prefs.getBoolean(Prefs.SMART_NIGHT_LIMIT, false) && Prefs.isNightNow()) {
+            if (!nightFired && b.percent >= 80) {
+                nightFired = true;
+                fireAlarm(b.percent, "night_limit");
+            }
+        }
 
         if (monitor && !targetFired && b.percent >= target) {
             targetFired = true;
@@ -155,6 +227,15 @@ public class BatteryMonitorService extends Service {
             tempFired = true;
             fireAlarm(b.temperatureC, "temp");
         }
+
+        // Custom percentage milestone alerts (e.g. 10%, 50%, 60%, 90%)
+        for (int lvl : Prefs.getCustomAlertLevels(this)) {
+            if (lvl != target && lvl > sessionStartPct && b.percent >= lvl && !firedMilestones.contains(lvl)) {
+                firedMilestones.add(lvl);
+                fireAlarm(lvl, "milestone");
+            }
+        }
+
         if (prefs.getBoolean(Prefs.SLOW_CHARGER_ALERT, true) && !slowFired
                 && (System.currentTimeMillis() - sessionStart) > 30000
                 && b.percent < 90 && b.currentNowMa > 0 && b.currentNowMa < 450) {
@@ -164,10 +245,11 @@ public class BatteryMonitorService extends Service {
     }
 
     private void notifySlowCharger(int ma) {
+        boolean hi = Prefs.isHindi(this);
         Notification n = new NotificationCompat.Builder(this, CH_ALARM)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("Slow Charging Detected (" + ma + " mA)")
-                .setContentText("आपका केबल या एडॉप्टर बहुत धीमा चार्ज कर रहा है।")
+                .setContentTitle(hi ? ("धीमी चार्जिंग मिली (" + ma + " mA)") : ("Slow Charging (" + ma + " mA)"))
+                .setContentText(hi ? "आपका केबल या एडॉप्टर बहुत धीमा चार्ज कर रहा है।" : "Your cable or adapter is charging very slowly.")
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
                 .build();
@@ -175,7 +257,7 @@ public class BatteryMonitorService extends Service {
     }
 
     private void fireAlarm(int value, String type) {
-        boolean isCritical = "theft".equals(type) || "temp".equals(type);
+        boolean isCritical = "theft".equals(type) || "motion".equals(type) || "temp".equals(type);
         boolean quiet = !isCritical && Prefs.isQuietNow(this);
 
         Intent alarmIntent = new Intent(this, AlarmActivity.class);
@@ -187,11 +269,12 @@ public class BatteryMonitorService extends Service {
         PendingIntent pi = PendingIntent.getActivity(this, type.hashCode(), alarmIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        String title = titleFor(type, value);
+        String title = titleFor(this, type, value);
+        boolean hi = Prefs.isHindi(this);
         Notification n = new NotificationCompat.Builder(this, CH_ALARM)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
-                .setContentText(quiet ? "Quiet mode • बंद करने के लिए tap करें" : "बंद करने के लिए tap करें")
+                .setContentText(hi ? "बंद करने के लिए टैप करें" : "Tap to dismiss alarm")
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setFullScreenIntent(pi, true)
@@ -206,14 +289,18 @@ public class BatteryMonitorService extends Service {
         }
     }
 
-    static String titleFor(String type, int value) {
+    static String titleFor(Context c, String type, int value) {
+        boolean hi = Prefs.isHindi(c);
         switch (type) {
-            case "full": return "Battery 100% Full";
-            case "over": return value + "% — Overcharging";
-            case "temp": return "Overheat Alert: " + value + "°C";
-            case "theft": return "Charger Unplugged!";
-            case "test": return "Test Alarm (" + value + "%)";
-            default: return value + "% Target Reached";
+            case "full": return hi ? "बैटरी 100% फुल हो गई" : "Battery 100% Full";
+            case "over": return hi ? (value + "% — ओवरचार्जिंग अलर्ट") : (value + "% — Overcharging");
+            case "temp": return hi ? ("ओवरहीट अलर्ट: " + value + "°C") : ("Overheat Alert: " + value + "°C");
+            case "theft": return hi ? "चार्जर निकाल दिया गया!" : "Charger Unplugged!";
+            case "motion": return hi ? "मोशन अलर्ट: फोन हिलाया गया!" : "Motion Alert: Phone Moved!";
+            case "night_limit": return hi ? ("नाइट स्मार्ट लिमिट (" + value + "%)") : ("Smart Night Limit (" + value + "%)");
+            case "milestone": return hi ? ("कस्टम अलर्ट: बैटरी " + value + "%") : ("Custom Alert: " + value + "% Reached");
+            case "test": return hi ? ("टेस्ट अलार्म (" + value + "%)") : ("Test Alarm (" + value + "%)");
+            default: return hi ? ("बैटरी " + value + "% चार्ज हो गई") : (value + "% Target Reached");
         }
     }
 
@@ -223,6 +310,7 @@ public class BatteryMonitorService extends Service {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         int target = prefs.getInt(Prefs.TARGET_PERCENT, 80);
+        boolean hi = Prefs.isHindi(this);
         String text = String.format(Locale.US, "%d%% • %.1f°C • %s • Target %d%%",
                 b.percent, b.temperatureExactC, b.speedLabel(), target);
         int eta = b.estimatedMinutesToTarget(target);
@@ -230,7 +318,7 @@ public class BatteryMonitorService extends Service {
 
         return new NotificationCompat.Builder(this, CH_MONITOR)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("⚡ ChargeAlarm Active (Auto-stops on unplug)")
+                .setContentTitle(hi ? "⚡ चार्ज अलार्म चालू (हटाते ही बंद)" : "⚡ ChargeAlarm Active (Zero-RAM)")
                 .setContentText(text)
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)

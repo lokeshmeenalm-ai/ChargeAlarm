@@ -35,6 +35,10 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
@@ -50,29 +54,26 @@ import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final int BG_DARK = 0xFF0B1120;
-    private static final int NAV_BG = 0xFF0F172A;
-    private static final int CARD_BG = 0xFF131C31;
-    private static final int TILE_BG = 0xFF0F172A;
-    private static final int STROKE_CLR = 0xFF1E2D4A;
-    private static final int TEXT_PRIMARY = 0xFFF8FAFC;
-    private static final int TEXT_SUB = 0xFF94A3B8;
-    private static final int ACCENT_CYAN = 0xFF38BDF8;
+    private int bgMain, bgNav, bgCard, bgTile, strokeClr, textPrimary, textSub;
+    private static final int ACCENT_CYAN = 0xFF0EA5E9;
     private static final int ACCENT_GREEN = 0xFF10B981;
     private static final int ACCENT_AMBER = 0xFFF59E0B;
     private static final int ACCENT_RED = 0xFFEF4444;
 
+    private boolean isDark, isHi;
     private SharedPreferences prefs;
     private BatteryGaugeView gaugeView;
+    private HealthChartView healthChartView;
     private TextView statusPill, ramStatusText, capacityText;
     private TextView tempVal, tempSub, powerVal, powerSub, voltVal, voltSub, healthVal, healthSub;
-    private TextView targetLabel, ringtoneLabel;
+    private TextView targetLabel, ringtoneLabel, vibPatternLabel;
     private TextView kpiSessions, kpiGain, kpiAvgTime;
     private Slider targetSlider;
+    private ChipGroup customAlertsGroup;
     private MaterialButton overlayBtn, battOptBtn;
     private LinearLayout historyContainer;
 
-    private View tabMonitor, tabAlarms, tabSafety, tabHistory;
+    private View tabMonitor, tabAlarms, tabSafety, tabHistory, tabSettings;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable statsTicker;
@@ -102,13 +103,51 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         Prefs.ensureDefaults(this);
         prefs = Prefs.get(this);
+        isDark = Prefs.isDark(this);
+        isHi = Prefs.isHindi(this);
+        applyPalette();
         askNotificationPermission();
         syncServiceWithChargerState();
+
+        // Record initial health snapshot so weekly chart has live data immediately
+        BatteryInfo b = BatteryInfo.read(this);
+        new ChargeHistoryStore(this).recordHealthSnapshot(
+                BatteryMonitorService.computeHealthScore(b, b.temperatureC), b.temperatureC);
+
         buildUi();
 
         ContextCompat.registerReceiver(this, closeAppReceiver,
                 new IntentFilter(Prefs.ACTION_CLOSE_APP), ContextCompat.RECEIVER_NOT_EXPORTED);
         closeReceiverRegistered = true;
+    }
+
+    private void applyPalette() {
+        if (isDark) {
+            bgMain = 0xFF0B1120;
+            bgNav = 0xFF0F172A;
+            bgCard = 0xFF131C31;
+            bgTile = 0xFF0F172A;
+            strokeClr = 0xFF1E2D4A;
+            textPrimary = 0xFFF8FAFC;
+            textSub = 0xFF94A3B8;
+        } else {
+            bgMain = 0xFFF1F5F9;
+            bgNav = 0xFFFFFFFF;
+            bgCard = 0xFFFFFFFF;
+            bgTile = 0xFFF8FAFC;
+            strokeClr = 0xFFCBD5E1;
+            textPrimary = 0xFF0F172A;
+            textSub = 0xFF475569;
+        }
+        getWindow().setStatusBarColor(bgMain);
+        getWindow().setNavigationBarColor(bgNav);
+        WindowInsetsControllerCompat ctrl = new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView());
+        ctrl.setAppearanceLightStatusBars(!isDark);
+        ctrl.setAppearanceLightNavigationBars(!isDark);
+    }
+
+    private String tr(String hi, String en) {
+        return isHi ? hi : en;
     }
 
     @Override
@@ -127,9 +166,9 @@ public class MainActivity extends AppCompatActivity {
     private void buildUi() {
         LinearLayout shell = new LinearLayout(this);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackgroundColor(BG_DARK);
+        shell.setBackgroundColor(bgMain);
 
-        // Fixed Top Header Bar
+        // 1. Fixed Top Header Bar (with System Status Bar Insets fix!)
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -140,16 +179,16 @@ public class MainActivity extends AppCompatActivity {
         titleCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView appTitle = new TextView(this);
-        appTitle.setText("ChargeAlarm");
+        appTitle.setText(tr("चार्ज अलार्म", "ChargeAlarm"));
         appTitle.setTextSize(21);
         appTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        appTitle.setTextColor(TEXT_PRIMARY);
+        appTitle.setTextColor(textPrimary);
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
-        appSub.setText("Zero-RAM Auto Guard • v4.0");
+        appSub.setText(tr("ज़ीरो-रैम ऑटो गार्ड • v5.0", "Zero-RAM Auto Guard • v5.0"));
         appSub.setTextSize(11.5f);
-        appSub.setTextColor(TEXT_SUB);
+        appSub.setTextColor(textSub);
         titleCol.addView(appSub);
         topBar.addView(titleCol);
 
@@ -160,10 +199,10 @@ public class MainActivity extends AppCompatActivity {
         topBar.addView(statusPill);
 
         MaterialButton testTopBtn = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-        testTopBtn.setText("Test");
+        testTopBtn.setText(tr("टेस्ट", "Test"));
         testTopBtn.setTextSize(12);
         testTopBtn.setTextColor(ACCENT_CYAN);
-        testTopBtn.setStrokeColor(ColorStateList.valueOf(STROKE_CLR));
+        testTopBtn.setStrokeColor(ColorStateList.valueOf(strokeClr));
         testTopBtn.setCornerRadius(dp(16));
         testTopBtn.setMinWidth(0);
         testTopBtn.setMinimumWidth(0);
@@ -180,7 +219,7 @@ public class MainActivity extends AppCompatActivity {
         topBar.addView(testTopBtn, tlp);
         shell.addView(topBar);
 
-        // Tab Content Container (fills remaining height cleanly)
+        // 2. Tab Content Container
         FrameLayout content = new FrameLayout(this);
         content.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -189,32 +228,41 @@ public class MainActivity extends AppCompatActivity {
         tabAlarms = buildAlarmsTab();
         tabSafety = buildSafetyTab();
         tabHistory = buildHistoryTab();
+        tabSettings = buildSettingsTab();
 
         tabAlarms.setVisibility(View.GONE);
         tabSafety.setVisibility(View.GONE);
         tabHistory.setVisibility(View.GONE);
+        tabSettings.setVisibility(View.GONE);
 
         content.addView(tabMonitor);
         content.addView(tabAlarms);
         content.addView(tabSafety);
         content.addView(tabHistory);
+        content.addView(tabSettings);
         shell.addView(content);
 
-        // Fixed Modern Bottom Navigation Bar
+        // 3. Fixed Modern 5-Tab Bottom Navigation Bar
         View divider = new View(this);
-        divider.setBackgroundColor(STROKE_CLR);
+        divider.setBackgroundColor(strokeClr);
         shell.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
 
         BottomNavigationView nav = new BottomNavigationView(this);
-        nav.setBackgroundColor(NAV_BG);
+        nav.setBackgroundColor(bgNav);
         nav.inflateMenu(R.menu.bottom_nav_menu);
+        nav.getMenu().findItem(R.id.nav_monitor).setTitle(tr("मॉनिटर", "Monitor"));
+        nav.getMenu().findItem(R.id.nav_alarms).setTitle(tr("अलार्म", "Alarms"));
+        nav.getMenu().findItem(R.id.nav_safety).setTitle(tr("सुरक्षा", "Safety"));
+        nav.getMenu().findItem(R.id.nav_history).setTitle(tr("हिस्ट्री", "History"));
+        nav.getMenu().findItem(R.id.nav_settings).setTitle(tr("सेटिंग्स", "Settings"));
+
         nav.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
         int[][] states = new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}};
-        int[] colors = new int[]{ACCENT_CYAN, TEXT_SUB};
+        int[] colors = new int[]{ACCENT_CYAN, textSub};
         ColorStateList navColors = new ColorStateList(states, colors);
         nav.setItemIconTintList(navColors);
         nav.setItemTextColor(navColors);
-        nav.setItemActiveIndicatorColor(ColorStateList.valueOf(0x2238BDF8));
+        nav.setItemActiveIndicatorColor(ColorStateList.valueOf(0x220EA5E9));
 
         nav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
@@ -222,12 +270,22 @@ public class MainActivity extends AppCompatActivity {
             tabAlarms.setVisibility(id == R.id.nav_alarms ? View.VISIBLE : View.GONE);
             tabSafety.setVisibility(id == R.id.nav_safety ? View.VISIBLE : View.GONE);
             tabHistory.setVisibility(id == R.id.nav_history ? View.VISIBLE : View.GONE);
+            tabSettings.setVisibility(id == R.id.nav_settings ? View.VISIBLE : View.GONE);
             if (id == R.id.nav_history) renderHistory();
             if (id == R.id.nav_safety) updatePermissionButtons();
+            if (id == R.id.nav_settings) { updateRingtoneLabel(); updateVibLabel(); }
             return true;
         });
         shell.addView(nav, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        // Edge-to-Edge Window Insets Fix: prevents overlap with status bar / notch / gesture bar
+        ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
+            Insets sb = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            topBar.setPadding(dp(18), dp(12) + sb.top, dp(18), dp(10));
+            nav.setPadding(0, 0, 0, sb.bottom);
+            return insets;
+        });
 
         setContentView(shell);
     }
@@ -236,19 +294,18 @@ public class MainActivity extends AppCompatActivity {
     private View buildMonitorTab() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(4), dp(16), dp(10));
+        col.setPadding(dp(16), dp(4), dp(16), dp(12));
         col.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        // Gauge Area (flexible weight so it never overflows any screen)
         LinearLayout gaugeWrap = new LinearLayout(this);
         gaugeWrap.setGravity(Gravity.CENTER);
         gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         gaugeView = new BatteryGaugeView(this);
+        gaugeView.setDarkTheme(isDark);
         gaugeWrap.addView(gaugeView);
         col.addView(gaugeWrap);
 
-        // Compact 2x2 Telemetry Grid
         LinearLayout row1 = new LinearLayout(this);
         row1.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r1lp = new LinearLayout.LayoutParams(
@@ -258,8 +315,8 @@ public class MainActivity extends AppCompatActivity {
 
         tempVal = new TextView(this); tempSub = new TextView(this);
         powerVal = new TextView(this); powerSub = new TextView(this);
-        row1.addView(makeTile("TEMP", tempVal, tempSub, dp(4), 0));
-        row1.addView(makeTile("POWER", powerVal, powerSub, 0, dp(4)));
+        row1.addView(makeTile(tr("तापमान", "TEMP"), tempVal, tempSub, dp(4), 0));
+        row1.addView(makeTile(tr("पावर", "POWER"), powerVal, powerSub, 0, dp(4)));
         col.addView(row1);
 
         LinearLayout row2 = new LinearLayout(this);
@@ -271,20 +328,18 @@ public class MainActivity extends AppCompatActivity {
 
         voltVal = new TextView(this); voltSub = new TextView(this);
         healthVal = new TextView(this); healthSub = new TextView(this);
-        row2.addView(makeTile("VOLTAGE", voltVal, voltSub, dp(4), 0));
-        row2.addView(makeTile("HEALTH", healthVal, healthSub, 0, dp(4)));
+        row2.addView(makeTile(tr("वोल्टेज", "VOLTAGE"), voltVal, voltSub, dp(4), 0));
+        row2.addView(makeTile(tr("हेल्थ", "HEALTH"), healthVal, healthSub, 0, dp(4)));
         col.addView(row2);
 
-        // Compact Target Card right on Dashboard
         LinearLayout targetCard = addCard(col, dp(14), dp(12), 0);
-
         LinearLayout topTarget = new LinearLayout(this);
         topTarget.setOrientation(LinearLayout.HORIZONTAL);
         topTarget.setGravity(Gravity.CENTER_VERTICAL);
 
         int curTarget = clamp(prefs.getInt(Prefs.TARGET_PERCENT, 80), 10, 100);
         targetLabel = new TextView(this);
-        targetLabel.setText("Alarm at " + curTarget + "%");
+        targetLabel.setText(tr("टारगेट: ", "Target: ") + curTarget + "%");
         targetLabel.setTextSize(15);
         targetLabel.setTypeface(Typeface.DEFAULT_BOLD);
         targetLabel.setTextColor(ACCENT_CYAN);
@@ -299,14 +354,14 @@ public class MainActivity extends AppCompatActivity {
             chip.setTextSize(11.5f);
             chip.setChipMinHeight(dp(28));
             chip.setEnsureMinTouchTargetSize(false);
-            chip.setChipBackgroundColor(ColorStateList.valueOf(TILE_BG));
-            chip.setChipStrokeColor(ColorStateList.valueOf(STROKE_CLR));
+            chip.setChipBackgroundColor(ColorStateList.valueOf(bgTile));
+            chip.setChipStrokeColor(ColorStateList.valueOf(strokeClr));
             chip.setChipStrokeWidth(dp(1));
-            chip.setTextColor(TEXT_PRIMARY);
+            chip.setTextColor(textPrimary);
             chip.setOnClickListener(v -> {
                 prefs.edit().putInt(Prefs.TARGET_PERCENT, pv).apply();
                 targetSlider.setValue(pv);
-                targetLabel.setText("Alarm at " + pv + "%");
+                targetLabel.setText(tr("टारगेट: ", "Target: ") + pv + "%");
                 refreshStats();
             });
             presets.addView(chip);
@@ -316,7 +371,7 @@ public class MainActivity extends AppCompatActivity {
 
         targetSlider = createSlider(10, 100, 1, curTarget, val -> {
             prefs.edit().putInt(Prefs.TARGET_PERCENT, val).apply();
-            targetLabel.setText("Alarm at " + val + "%");
+            targetLabel.setText(tr("टारगेट: ", "Target: ") + val + "%");
             refreshStats();
         });
         targetCard.addView(targetSlider);
@@ -324,60 +379,77 @@ public class MainActivity extends AppCompatActivity {
         return col;
     }
 
-    // TAB 2: Alarms & Sound Controls
+    // TAB 2: Alarms, Hindi TTS & Custom % Alerts (with generous bottom padding!)
     private View buildAlarmsTab() {
         ScrollView sv = new ScrollView(this);
+        sv.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(6), dp(16), dp(16));
+        col.setPadding(dp(16), dp(6), dp(16), dp(52));
         sv.addView(col);
 
         LinearLayout rulesCard = addCard(col, dp(16), dp(14), dp(12));
-        addCardHeader(rulesCard, "Charging Alerts", "चार्जिंग के दौरान स्मार्ट अलर्ट्स");
-        addSwitchRow(rulesCard, "Target Charge Alarm", "तय % पर पहुँचते ही अलार्म बजे", Prefs.MONITOR_ENABLED);
-        addSwitchRow(rulesCard, "Full Charge (100%) Alarm", "100% पूरा होने पर अलग अलर्ट", Prefs.FULL_CHARGE_ALARM);
-        addSwitchRow(rulesCard, "Overcharge Reminder", "टारगेट से +5% ज़्यादा होने पर याद दिलाए", Prefs.OVERCHARGE_REMINDER);
-        addSwitchRow(rulesCard, "Slow Charger Alert", "केबल/एडॉप्टर धीमा हो (<450mA) तो चेतावनी", Prefs.SLOW_CHARGER_ALERT);
-        addSwitchRow(rulesCard, "Quiet Hours (11 PM – 7 AM)", "रात में तेज़ सायरन की जगह शांत वाइब्रेशन", Prefs.QUIET_HOURS_ENABLED);
+        addCardHeader(rulesCard, tr("चार्जिंग अलार्म", "Charging Alerts"),
+                tr("तय स्तर और ओवरचार्ज सुरक्षा", "Smart target & overcharge alerts"));
+        addSwitchRow(rulesCard, tr("टारगेट चार्ज अलार्म", "Target Charge Alarm"),
+                tr("तय % पर पहुँचते ही अलार्म बजे", "Ring when target % is reached"), Prefs.MONITOR_ENABLED);
+        addSwitchRow(rulesCard, tr("फुल चार्ज (100%) अलार्म", "Full Charge (100%) Alarm"),
+                tr("100% पूरा होने पर अलग अलर्ट", "Separate alert at 100%"), Prefs.FULL_CHARGE_ALARM);
+        addSwitchRow(rulesCard, tr("ओवरचार्ज रिमाइंडर", "Overcharge Reminder"),
+                tr("टारगेट से +5% ज़्यादा होने पर अलर्ट", "Remind at +5% past target"), Prefs.OVERCHARGE_REMINDER);
+        addSwitchRow(rulesCard, tr("स्लो चार्जर अलर्ट", "Slow Charger Alert"),
+                tr("केबल धीमा हो (<450mA) तो चेतावनी", "Warn if charging current <450mA"), Prefs.SLOW_CHARGER_ALERT);
+        addSwitchRow(rulesCard, tr("क्वाइट आवर्स (11 PM – 7 AM)", "Quiet Hours (11 PM – 7 AM)"),
+                tr("रात में तेज़ सायरन की जगह शांत वाइब्रेशन", "Gentle vibration during sleep hours"), Prefs.QUIET_HOURS_ENABLED);
 
-        LinearLayout expCard = addCard(col, dp(16), dp(14), 0);
-        addCardHeader(expCard, "Sound & Experience", "अलार्म टोन, वॉइस और वाइब्रेशन");
+        // Custom Percentage Milestone Alerts Card
+        LinearLayout customCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(customCard, tr("कस्टम प्रतिशत अलर्ट", "Custom % Alerts"),
+                tr("10%, 50%, 60% या किसी भी स्तर पर वॉइस/अलार्म अलर्ट (हटाने के लिए चिप टैप करें)",
+                   "Voice & alarm alerts at any custom % (tap chip to remove)"));
 
-        ringtoneLabel = new TextView(this);
-        ringtoneLabel.setTextSize(12.5f);
-        ringtoneLabel.setTextColor(TEXT_SUB);
-        updateRingtoneLabel();
-        expCard.addView(ringtoneLabel);
+        customAlertsGroup = new ChipGroup(this);
+        customAlertsGroup.setChipSpacingHorizontal(dp(6));
+        customCard.addView(customAlertsGroup);
+        renderCustomAlertChips();
 
-        MaterialButton pickTone = makeOutlinedButton("🎵 Custom Alarm Tone चुनें");
-        pickTone.setOnClickListener(v -> pickRingtone());
-        expCard.addView(pickTone);
+        MaterialButton addCustomBtn = makeOutlinedButton(tr("+ नया कस्टम % जोड़ें", "+ Add Custom % Level"));
+        addCustomBtn.setOnClickListener(v -> showAddCustomAlertDialog());
+        customCard.addView(addCustomBtn);
 
-        addSwitchRow(expCard, "Voice Announcement (TTS)", "अलार्म के साथ बैटरी लेवल बोलकर बताए", Prefs.VOICE_ANNOUNCE_ENABLED);
-        addSwitchRow(expCard, "Vibration", "तेज़ वाइब्रेशन पैटर्न", Prefs.VIBRATE_ENABLED);
-        addSwitchRow(expCard, "Rising Volume", "आवाज़ धीरे-धीरे तेज़ हो", Prefs.RISING_VOLUME);
-        addSwitchRow(expCard, "Flashlight Blink", "कैमरा फ्लैशलाइट ब्लिंक करे", Prefs.FLASHLIGHT_ENABLED);
-        addSliderRow(expCard, "Auto-Stop", Prefs.AUTO_STOP_SECONDS, 15, 300, 15, "s");
-        addSliderRow(expCard, "Snooze", Prefs.SNOOZE_MINUTES, 1, 30, 1, " min");
+        // Sound, Voice & Sliders Card
+        LinearLayout expCard = addCard(col, dp(16), dp(14), dp(16));
+        addCardHeader(expCard, tr("साउंड, हिंदी वॉइस और कंट्रोल", "Voice, Sound & Controls"),
+                tr("वॉइस अनाउंसमेंट, वाइब्रेशन और टाइमर", "TTS, vibration, rising volume & timers"));
+        addSwitchRow(expCard, tr("वॉइस अनाउंसमेंट (हिंदी/Eng)", "Voice Announcement (TTS)"),
+                tr("बैटरी लेवल और अलर्ट बोलकर बताए", "Speaks alerts aloud clearly"), Prefs.VOICE_ANNOUNCE_ENABLED);
+        addSwitchRow(expCard, tr("वाइब्रेशन", "Vibration"),
+                tr("अलार्म के साथ वाइब्रेट करे", "Vibrate during alarm"), Prefs.VIBRATE_ENABLED);
+        addSwitchRow(expCard, tr("धीरे-धीरे तेज़ आवाज़", "Rising Volume"),
+                tr("आवाज़ धीरे-धीरे बढ़े", "Gradually increase volume"), Prefs.RISING_VOLUME);
+        addSwitchRow(expCard, tr("फ्लैशलाइट ब्लिंक", "Flashlight Blink"),
+                tr("अलार्म के समय कैमरा फ्लैश ब्लिंक करे", "Blink camera torch on alarm"), Prefs.FLASHLIGHT_ENABLED);
+        addSliderRow(expCard, tr("ऑटो-स्टॉप टाइमर", "Auto-Stop"), Prefs.AUTO_STOP_SECONDS, 15, 300, 15, "s");
+        addSliderRow(expCard, tr("स्नूज़ समय", "Snooze"), Prefs.SNOOZE_MINUTES, 1, 30, 1, " min");
 
         return sv;
     }
 
-    // TAB 3: Zero-RAM Engine, Auto-Launch & Safety
+    // TAB 3: Auto & Safe (Zero-RAM, Motion Sensor Alarm, Smart Night Limit)
     private View buildSafetyTab() {
         ScrollView sv = new ScrollView(this);
+        sv.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(6), dp(16), dp(16));
+        col.setPadding(dp(16), dp(6), dp(16), dp(52));
         sv.addView(col);
 
-        // Zero-RAM Auto Engine Card
         LinearLayout autoCard = addCard(col, dp(16), dp(14), dp(12));
-        addCardHeader(autoCard, "Zero-RAM Auto Engine", "चार्जर लगते ही चालू, हटते ही बंद — बैकग्राउंड RAM = 0");
+        addCardHeader(autoCard, tr("ज़ीरो-रैम ऑटो इंजन", "Zero-RAM Auto Engine"),
+                tr("चार्जर लगते ही चालू, हटते ही बंद — 0 बैकग्राउंड RAM", "Starts on plug-in, shuts down on unplug"));
 
         ramStatusText = new TextView(this);
         ramStatusText.setTextSize(12.5f);
-        ramStatusText.setTextColor(ACCENT_GREEN);
         ramStatusText.setPadding(dp(12), dp(8), dp(12), dp(8));
         GradientDrawable rbg = new GradientDrawable();
         rbg.setColor(0x1A10B981);
@@ -385,45 +457,57 @@ public class MainActivity extends AppCompatActivity {
         ramStatusText.setBackground(rbg);
         autoCard.addView(ramStatusText);
 
-        addSwitchRow(autoCard, "Auto-Open on Charger Plug-in", "चार्जर लगाते ही ऐप अपने-आप खुले", Prefs.AUTO_OPEN_ON_PLUG);
-        addSwitchRow(autoCard, "Auto-Close on Unplug", "चार्जर हटाते ही ऐप और सर्विस तुरंत बंद हो", Prefs.AUTO_CLOSE_ON_UNPLUG);
+        addSwitchRow(autoCard, tr("चार्जर लगते ही ऑटो-ओपन", "Auto-Open on Plug-in"),
+                tr("चार्जर कनेक्ट होते ही ऐप स्क्रीन खुले", "Open app automatically when plugged in"), Prefs.AUTO_OPEN_ON_PLUG);
+        addSwitchRow(autoCard, tr("चार्जर हटाते ही ऑटो-बंद", "Auto-Close on Unplug"),
+                tr("अनप्लग होते ही ऐप और सर्विस पूरी तरह बंद", "Close app & service immediately on unplug"), Prefs.AUTO_CLOSE_ON_UNPLUG);
 
-        overlayBtn = makeOutlinedButton("Enable Auto-Open Permission (Android 10+)");
+        overlayBtn = makeOutlinedButton(tr("ऑटो-ओपन परमिशन चालू करें", "Enable Auto-Open Permission"));
         overlayBtn.setOnClickListener(v -> openOverlaySettings());
         autoCard.addView(overlayBtn);
 
-        battOptBtn = makeOutlinedButton("Battery Optimization बंद करें");
+        battOptBtn = makeOutlinedButton(tr("बैटरी ऑप्टिमाइज़ेशन बंद करें", "Disable Battery Optimization"));
         battOptBtn.setOnClickListener(v -> openBatterySettings());
         autoCard.addView(battOptBtn);
 
-        // Safety & Anti-Theft Card
+        // Security, Motion Sensor & Smart Night Limit Card
         LinearLayout safeCard = addCard(col, dp(16), dp(14), dp(12));
-        addCardHeader(safeCard, "Thermal & Anti-Theft", "ओवरहीट और चार्जर चोरी से सुरक्षा");
-        addSwitchRow(safeCard, "Overheat Warning", "बैटरी ज़्यादा गरम होने पर अलार्म", Prefs.TEMP_WARNING_ENABLED);
-        addSliderRow(safeCard, "Temp Limit", Prefs.TEMP_WARNING_LEVEL, 35, 60, 1, "°C");
-        addSwitchRow(safeCard, "Anti-Theft Charger Guard", "चार्जर निकलते ही PIN-लॉक अलार्म", Prefs.ANTITHEFT_ENABLED);
+        addCardHeader(safeCard, tr("सुरक्षा और स्मार्ट चार्जिंग", "Security & Smart Charging"),
+                tr("मोशन सेंसर, एंटी-थेफ्ट PIN और नाइट प्रोटेक्शन", "Motion guard, anti-theft PIN & overnight limit"));
 
-        MaterialButton pinBtn = makeOutlinedButton("Change Anti-Theft PIN (Default: 1234)");
+        addSwitchRow(safeCard, tr("मोशन सेंसर अलार्म (PIN लॉक)", "Motion Sensor Alarm (PIN)"),
+                tr("चार्जर लगे होने पर भी फोन हिलाने पर अलार्म बजे", "Rings with PIN lock if phone is moved while charging"), Prefs.MOTION_ALARM_ENABLED);
+        addSwitchRow(safeCard, tr("एंटी-थेफ्ट चार्जर गार्ड (PIN लॉक)", "Anti-Theft Unplug Guard (PIN)"),
+                tr("चार्जर निकलते ही PIN-लॉक अलार्म बजे", "Rings with PIN lock if charger is unplugged"), Prefs.ANTITHEFT_ENABLED);
+
+        MaterialButton pinBtn = makeOutlinedButton(tr("सुरक्षा PIN बदलें (डिफ़ॉल्ट: 1234)", "Change Security PIN (Default: 1234)"));
         pinBtn.setOnClickListener(v -> showPinDialog());
         safeCard.addView(pinBtn);
 
-        // Battery Capacity Diagnostics
-        LinearLayout capCard = addCard(col, dp(16), dp(14), 0);
-        addCardHeader(capCard, "Battery Diagnostics", "हार्डवेयर से अनुमानित बैटरी क्षमता");
+        addSwitchRow(safeCard, tr("स्मार्ट नाइट लिमिट (80% ऑटो-कट अलर्ट)", "Smart Overnight Limit (80%)"),
+                tr("रात 10 PM – 7 AM में 80% पर सुरक्षा अलर्ट", "Protects battery overnight at 80% cap"), Prefs.SMART_NIGHT_LIMIT);
+        addSwitchRow(safeCard, tr("ओवरहीट चेतावनी", "Overheat Warning"),
+                tr("बैटरी ज़्यादा गरम होने पर अलार्म", "Alert when battery gets too hot"), Prefs.TEMP_WARNING_ENABLED);
+        addSliderRow(safeCard, tr("तापमान सीमा", "Temp Limit"), Prefs.TEMP_WARNING_LEVEL, 35, 60, 1, "°C");
+
+        LinearLayout capCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(capCard, tr("बैटरी डायग्नोस्टिक्स", "Battery Diagnostics"),
+                tr("हार्डवेयर से अनुमानित क्षमता", "Hardware capacity readout"));
         capacityText = new TextView(this);
         capacityText.setTextSize(13.5f);
-        capacityText.setTextColor(TEXT_PRIMARY);
+        capacityText.setTextColor(textPrimary);
         capCard.addView(capacityText);
 
         return sv;
     }
 
-    // TAB 4: History & Insights
+    // TAB 4: History & Weekly Battery Health Chart
     private View buildHistoryTab() {
         ScrollView sv = new ScrollView(this);
+        sv.setClipToPadding(false);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(6), dp(16), dp(16));
+        col.setPadding(dp(16), dp(6), dp(16), dp(52));
         sv.addView(col);
 
         LinearLayout kpiRow = new LinearLayout(this);
@@ -436,25 +520,34 @@ public class MainActivity extends AppCompatActivity {
         kpiSessions = new TextView(this);
         kpiGain = new TextView(this);
         kpiAvgTime = new TextView(this);
-        kpiRow.addView(makeKpi("SESSIONS", kpiSessions, dp(4), 0));
-        kpiRow.addView(makeKpi("AVG GAIN", kpiGain, dp(4), dp(4)));
-        kpiRow.addView(makeKpi("AVG TIME", kpiAvgTime, 0, dp(4)));
+        kpiRow.addView(makeKpi(tr("कुल सेशन", "SESSIONS"), kpiSessions, dp(4), 0));
+        kpiRow.addView(makeKpi(tr("औसत गेन", "AVG GAIN"), kpiGain, dp(4), dp(4)));
+        kpiRow.addView(makeKpi(tr("औसत समय", "AVG TIME"), kpiAvgTime, 0, dp(4)));
         col.addView(kpiRow);
 
-        LinearLayout histCard = addCard(col, dp(16), dp(14), 0);
+        // Weekly Battery Health Chart Card
+        LinearLayout chartCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(chartCard, tr("साप्ताहिक बैटरी हेल्थ चार्ट", "Weekly Battery Health Chart"),
+                tr("पिछले 7 दिनों/सेशन का बैटरी स्वास्थ्य स्कोर", "Battery health score trend across recent sessions"));
+        healthChartView = new HealthChartView(this);
+        healthChartView.setDarkTheme(isDark);
+        chartCard.addView(healthChartView);
+
+        // Recent Charging Sessions Card
+        LinearLayout histCard = addCard(col, dp(16), dp(14), dp(12));
         LinearLayout histHead = new LinearLayout(this);
         histHead.setOrientation(LinearLayout.HORIZONTAL);
         histHead.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView hTitle = new TextView(this);
-        hTitle.setText("Recent Sessions");
+        hTitle.setText(tr("पिछले चार्जिंग सेशन", "Recent Sessions"));
         hTitle.setTextSize(16);
         hTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        hTitle.setTextColor(TEXT_PRIMARY);
+        hTitle.setTextColor(textPrimary);
         histHead.addView(hTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         MaterialButton clearBtn = new MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle);
-        clearBtn.setText("Clear");
+        clearBtn.setText(tr("क्लियर", "Clear"));
         clearBtn.setTextColor(ACCENT_RED);
         clearBtn.setOnClickListener(v -> {
             new ChargeHistoryStore(this).clear();
@@ -471,15 +564,188 @@ public class MainActivity extends AppCompatActivity {
         return sv;
     }
 
+    // TAB 5: Dedicated Settings Tab (Language, Theme, Customization)
+    private View buildSettingsTab() {
+        ScrollView sv = new ScrollView(this);
+        sv.setClipToPadding(false);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), dp(6), dp(16), dp(52));
+        sv.addView(col);
+
+        // Language & Theme Card
+        LinearLayout appearCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(appearCard, tr("भाषा और थीम", "Language & Appearance"),
+                tr("हिंदी / English और डार्क / लाइट मोड चुनें", "Switch language and Dark / Light mode"));
+
+        LinearLayout langRow = new LinearLayout(this);
+        langRow.setOrientation(LinearLayout.HORIZONTAL);
+        MaterialButton hiBtn = makeOutlinedButton("हिंदी (Hindi)");
+        hiBtn.setTextColor(isHi ? ACCENT_CYAN : textPrimary);
+        hiBtn.setOnClickListener(v -> {
+            prefs.edit().putString(Prefs.APP_LANG, "hi").apply();
+            recreate();
+        });
+        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        l1.rightMargin = dp(6);
+        langRow.addView(hiBtn, l1);
+
+        MaterialButton enBtn = makeOutlinedButton("English");
+        enBtn.setTextColor(!isHi ? ACCENT_CYAN : textPrimary);
+        enBtn.setOnClickListener(v -> {
+            prefs.edit().putString(Prefs.APP_LANG, "en").apply();
+            recreate();
+        });
+        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        l2.leftMargin = dp(6);
+        langRow.addView(enBtn, l2);
+        appearCard.addView(langRow);
+
+        // Dark / Light Mode Toggle
+        LinearLayout themeRow = new LinearLayout(this);
+        themeRow.setOrientation(LinearLayout.HORIZONTAL);
+        themeRow.setGravity(Gravity.CENTER_VERTICAL);
+        themeRow.setPadding(0, dp(14), 0, dp(4));
+
+        LinearLayout tCol = new LinearLayout(this);
+        tCol.setOrientation(LinearLayout.VERTICAL);
+        tCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView tt = new TextView(this);
+        tt.setText(tr("डार्क मोड", "Dark Mode"));
+        tt.setTextSize(14.5f);
+        tt.setTypeface(Typeface.DEFAULT_BOLD);
+        tt.setTextColor(textPrimary);
+        tCol.addView(tt);
+        TextView ts = new TextView(this);
+        ts.setText(tr("बंद करने पर लाइट मोड चालू होगा", "Turn off for clean Light Mode"));
+        ts.setTextSize(11.5f);
+        ts.setTextColor(textSub);
+        tCol.addView(ts);
+        themeRow.addView(tCol);
+
+        MaterialSwitch darkSw = new MaterialSwitch(this);
+        darkSw.setChecked(isDark);
+        darkSw.setOnCheckedChangeListener((b, checked) -> {
+            prefs.edit().putBoolean(Prefs.DARK_MODE, checked).apply();
+            recreate();
+        });
+        themeRow.addView(darkSw);
+        appearCard.addView(themeRow);
+
+        // Customization Card
+        LinearLayout custCard = addCard(col, dp(16), dp(14), dp(12));
+        addCardHeader(custCard, tr("कस्टमाइज़ेशन", "Customization"),
+                tr("डिफ़ॉल्ट अलार्म टोन, वाइब्रेशन पैटर्न और नोटिफिकेशन", "Default tone, vibration pattern & notifications"));
+
+        ringtoneLabel = new TextView(this);
+        ringtoneLabel.setTextSize(12.5f);
+        ringtoneLabel.setTextColor(textSub);
+        updateRingtoneLabel();
+        custCard.addView(ringtoneLabel);
+
+        MaterialButton pickTone = makeOutlinedButton(tr("🎵 डिफ़ॉल्ट अलार्म टोन चुनें", "🎵 Pick Default Alarm Tone"));
+        pickTone.setOnClickListener(v -> pickRingtone());
+        custCard.addView(pickTone);
+
+        vibPatternLabel = new TextView(this);
+        vibPatternLabel.setTextSize(12.5f);
+        vibPatternLabel.setTextColor(textSub);
+        vibPatternLabel.setPadding(0, dp(12), 0, 0);
+        updateVibLabel();
+        custCard.addView(vibPatternLabel);
+
+        MaterialButton vibBtn = makeOutlinedButton(tr("📳 वाइब्रेशन पैटर्न बदलें", "📳 Change Vibration Pattern"));
+        vibBtn.setOnClickListener(v -> showVibPatternDialog());
+        custCard.addView(vibBtn);
+
+        MaterialButton notifBtn = makeOutlinedButton(tr("🔔 नोटिफिकेशन कंट्रोल खोलें", "🔔 Open Notification Controls"));
+        notifBtn.setOnClickListener(v -> openNotificationSettings());
+        custCard.addView(notifBtn);
+
+        return sv;
+    }
+
+    private void renderCustomAlertChips() {
+        customAlertsGroup.removeAllViews();
+        List<Integer> levels = Prefs.getCustomAlertLevels(this);
+        for (int lvl : levels) {
+            Chip chip = new Chip(this);
+            chip.setText(lvl + "%  ✕");
+            chip.setTextSize(12.5f);
+            chip.setChipBackgroundColor(ColorStateList.valueOf(bgTile));
+            chip.setChipStrokeColor(ColorStateList.valueOf(ACCENT_CYAN));
+            chip.setChipStrokeWidth(dp(1));
+            chip.setTextColor(textPrimary);
+            chip.setOnClickListener(v -> {
+                List<Integer> cur = Prefs.getCustomAlertLevels(this);
+                cur.remove(Integer.valueOf(lvl));
+                Prefs.setCustomAlertLevels(this, cur);
+                renderCustomAlertChips();
+            });
+            customAlertsGroup.addView(chip);
+        }
+    }
+
+    private void showAddCustomAlertDialog() {
+        EditText input = new EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setHint(tr("उदाहरण: 50 या 60", "Example: 50 or 60"));
+        new AlertDialog.Builder(this)
+                .setTitle(tr("नया कस्टम % अलर्ट जोड़ें", "Add Custom % Alert"))
+                .setMessage(tr("5 से 99 के बीच कोई भी बैटरी प्रतिशत डालें:", "Enter any battery percentage between 5 and 99:"))
+                .setView(input)
+                .setPositiveButton(tr("जोड़ें", "Add"), (d, w) -> {
+                    try {
+                        int val = Integer.parseInt(input.getText().toString().trim());
+                        if (val >= 5 && val <= 99) {
+                            List<Integer> cur = Prefs.getCustomAlertLevels(this);
+                            if (!cur.contains(val)) {
+                                cur.add(val);
+                                Prefs.setCustomAlertLevels(this, cur);
+                                renderCustomAlertChips();
+                            }
+                        } else {
+                            Toast.makeText(this, tr("5 से 99 के बीच संख्या डालें", "Enter a number between 5 and 99"), Toast.LENGTH_SHORT).show();
+                        }
+                    } catch (Exception ignored) {}
+                })
+                .setNegativeButton(tr("रद्द करें", "Cancel"), null)
+                .show();
+    }
+
+    private void showVibPatternDialog() {
+        String[] names = isHi
+                ? new String[]{"तेज़ पल्स (Strong)", "SOS पैटर्न", "हल्का (Gentle)", "रैपिड (Rapid)"}
+                : new String[]{"Strong Pulse", "SOS Pattern", "Gentle", "Rapid"};
+        int cur = prefs.getInt(Prefs.VIBRATION_PATTERN, 0);
+        new AlertDialog.Builder(this)
+                .setTitle(tr("वाइब्रेशन पैटर्न चुनें", "Select Vibration Pattern"))
+                .setSingleChoiceItems(names, cur, (d, which) -> {
+                    prefs.edit().putInt(Prefs.VIBRATION_PATTERN, which).apply();
+                    updateVibLabel();
+                    d.dismiss();
+                })
+                .show();
+    }
+
+    private void updateVibLabel() {
+        if (vibPatternLabel == null) return;
+        String[] names = isHi
+                ? new String[]{"तेज़ पल्स (Strong)", "SOS पैटर्न", "हल्का (Gentle)", "रैपिड (Rapid)"}
+                : new String[]{"Strong Pulse", "SOS Pattern", "Gentle", "Rapid"};
+        int idx = clamp(prefs.getInt(Prefs.VIBRATION_PATTERN, 0), 0, 3);
+        vibPatternLabel.setText(tr("वाइब्रेशन पैटर्न: ", "Vibration Pattern: ") + names[idx]);
+    }
+
     private View makeKpi(String label, TextView val, int rm, int lm) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setPadding(dp(8), dp(12), dp(8), dp(12));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD_BG);
+        bg.setColor(bgCard);
         bg.setCornerRadius(dp(14));
-        bg.setStroke(dp(1), STROKE_CLR);
+        bg.setStroke(dp(1), strokeClr);
         box.setBackground(bg);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -496,15 +762,15 @@ public class MainActivity extends AppCompatActivity {
         TextView l = new TextView(this);
         l.setText(label);
         l.setTextSize(10);
-        l.setTextColor(TEXT_SUB);
+        l.setTextColor(textSub);
         box.addView(l);
         return box;
     }
 
     private LinearLayout addCard(LinearLayout parent, int padH, int padV, int bottomMargin) {
         MaterialCardView card = new MaterialCardView(this);
-        card.setCardBackgroundColor(CARD_BG);
-        card.setStrokeColor(STROKE_CLR);
+        card.setCardBackgroundColor(bgCard);
+        card.setStrokeColor(strokeClr);
         card.setStrokeWidth(dp(1));
         card.setRadius(dp(18));
         card.setCardElevation(0);
@@ -527,13 +793,13 @@ public class MainActivity extends AppCompatActivity {
         t.setText(title);
         t.setTextSize(16.5f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextColor(TEXT_PRIMARY);
+        t.setTextColor(textPrimary);
         parent.addView(t);
 
         TextView s = new TextView(this);
         s.setText(sub);
         s.setTextSize(12);
-        s.setTextColor(TEXT_SUB);
+        s.setTextColor(textSub);
         s.setPadding(0, dp(2), 0, dp(8));
         parent.addView(s);
     }
@@ -543,9 +809,9 @@ public class MainActivity extends AppCompatActivity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD_BG);
+        bg.setColor(bgCard);
         bg.setCornerRadius(dp(14));
-        bg.setStroke(dp(1), STROKE_CLR);
+        bg.setStroke(dp(1), strokeClr);
         box.setBackground(bg);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -557,13 +823,13 @@ public class MainActivity extends AppCompatActivity {
         lbl.setText(label);
         lbl.setTextSize(10);
         lbl.setTypeface(Typeface.DEFAULT_BOLD);
-        lbl.setTextColor(TEXT_SUB);
+        lbl.setTextColor(textSub);
         box.addView(lbl);
 
         valTv.setText("--");
         valTv.setTextSize(16.5f);
         valTv.setTypeface(Typeface.DEFAULT_BOLD);
-        valTv.setTextColor(TEXT_PRIMARY);
+        valTv.setTextColor(textPrimary);
         valTv.setPadding(0, dp(2), 0, dp(1));
         box.addView(valTv);
 
@@ -590,13 +856,13 @@ public class MainActivity extends AppCompatActivity {
         t.setText(title);
         t.setTextSize(14);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextColor(TEXT_PRIMARY);
+        t.setTextColor(textPrimary);
         textCol.addView(t);
 
         TextView s = new TextView(this);
         s.setText(sub);
         s.setTextSize(11.5f);
-        s.setTextColor(TEXT_SUB);
+        s.setTextColor(textSub);
         textCol.addView(s);
         row.addView(textCol);
 
@@ -618,7 +884,7 @@ public class MainActivity extends AppCompatActivity {
         slider.setStepSize(step);
         slider.setValue(snapped);
         slider.setTrackActiveTintList(ColorStateList.valueOf(ACCENT_CYAN));
-        slider.setTrackInactiveTintList(ColorStateList.valueOf(0xFF1E293B));
+        slider.setTrackInactiveTintList(ColorStateList.valueOf(isDark ? 0xFF1E293B : 0xFFCBD5E1));
         slider.setThumbTintList(ColorStateList.valueOf(ACCENT_CYAN));
         slider.addOnChangeListener((s, value, fromUser) -> onChange.accept(Math.round(value)));
         return slider;
@@ -644,8 +910,8 @@ public class MainActivity extends AppCompatActivity {
         b.setText(text);
         b.setTextSize(13);
         b.setCornerRadius(dp(12));
-        b.setTextColor(TEXT_PRIMARY);
-        b.setStrokeColor(ColorStateList.valueOf(STROKE_CLR));
+        b.setTextColor(textPrimary);
+        b.setStrokeColor(ColorStateList.valueOf(strokeClr));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(6);
@@ -659,41 +925,43 @@ public class MainActivity extends AppCompatActivity {
         input.setHint("4-digit PIN");
         input.setText(prefs.getString(Prefs.ANTITHEFT_PIN, "1234"));
         new AlertDialog.Builder(this)
-                .setTitle("Anti-Theft PIN")
-                .setMessage("चार्जर निकलने पर अलार्म बंद करने के लिए नया PIN सेट करें:")
+                .setTitle(tr("सुरक्षा PIN", "Security PIN"))
+                .setMessage(tr("एंटी-थेफ्ट और मोशन अलार्म बंद करने के लिए 4+ अंकों का PIN डालें:",
+                        "Set a 4+ digit PIN to unlock Anti-Theft & Motion alarms:"))
                 .setView(input)
-                .setPositiveButton("Save", (d, w) -> {
+                .setPositiveButton(tr("सेव करें", "Save"), (d, w) -> {
                     String pin = input.getText().toString().trim();
                     if (pin.length() >= 4) {
                         prefs.edit().putString(Prefs.ANTITHEFT_PIN, pin).apply();
-                        Toast.makeText(this, "PIN अपडेट हो गया", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, tr("PIN अपडेट हो गया", "PIN updated"), Toast.LENGTH_SHORT).show();
                     } else {
-                        Toast.makeText(this, "कम से कम 4 अंकों का PIN डालें", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, tr("कम से कम 4 अंक डालें", "Enter at least 4 digits"), Toast.LENGTH_SHORT).show();
                     }
                 })
-                .setNegativeButton("Cancel", null)
+                .setNegativeButton(tr("रद्द करें", "Cancel"), null)
                 .show();
     }
 
     private void pickRingtone() {
         Intent i = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
         i.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM);
-        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Alarm Tone चुनें");
+        i.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, tr("अलार्म टोन चुनें", "Select Alarm Tone"));
         String cur = prefs.getString(Prefs.ALARM_RINGTONE_URI, "");
         if (!cur.isEmpty()) i.putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(cur));
         ringtoneLauncher.launch(i);
     }
 
     private void updateRingtoneLabel() {
+        if (ringtoneLabel == null) return;
         String cur = prefs.getString(Prefs.ALARM_RINGTONE_URI, "");
-        String name = "System Default Alarm";
+        String name = tr("सिस्टम डिफ़ॉल्ट अलार्म", "System Default Alarm");
         if (cur != null && !cur.isEmpty()) {
             try {
                 Ringtone r = RingtoneManager.getRingtone(this, Uri.parse(cur));
                 if (r != null) name = r.getTitle(this);
             } catch (Exception ignored) {}
         }
-        ringtoneLabel.setText("Selected Tone: " + name);
+        ringtoneLabel.setText(tr("चुनी हुई टोन: ", "Selected Tone: ") + name);
     }
 
     private void renderHistory() {
@@ -702,13 +970,18 @@ public class MainActivity extends AppCompatActivity {
         kpiGain.setText("+" + store.averageGain() + "%");
         kpiAvgTime.setText(store.averageMinutes() + "m");
 
+        if (healthChartView != null) {
+            healthChartView.setData(store.getHealthLabels(), store.getHealthScores());
+        }
+
         historyContainer.removeAllViews();
         List<String> items = store.formatted();
         if (items.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("अभी कोई सेशन नहीं है। चार्जर कनेक्ट और डिस्कनेक्ट करने पर सेशन अपने-आप सेव होंगे।");
+            empty.setText(tr("अभी कोई सेशन नहीं है। चार्जर कनेक्ट और डिस्कनेक्ट करने पर सेशन अपने-आप सेव होंगे।",
+                    "No sessions yet. Plug and unplug charger to log sessions."));
             empty.setTextSize(12.5f);
-            empty.setTextColor(TEXT_SUB);
+            empty.setTextColor(textSub);
             empty.setPadding(0, dp(8), 0, dp(4));
             historyContainer.addView(empty);
             return;
@@ -717,10 +990,10 @@ public class MainActivity extends AppCompatActivity {
             TextView row = new TextView(this);
             row.setText(item);
             row.setTextSize(12.5f);
-            row.setTextColor(TEXT_PRIMARY);
+            row.setTextColor(textPrimary);
             row.setPadding(dp(12), dp(10), dp(12), dp(10));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(TILE_BG);
+            bg.setColor(bgTile);
             bg.setCornerRadius(dp(10));
             row.setBackground(bg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -753,23 +1026,23 @@ public class MainActivity extends AppCompatActivity {
         BatteryInfo b = BatteryInfo.read(this);
         int target = prefs.getInt(Prefs.TARGET_PERCENT, 80);
         int eta = b.estimatedMinutesToTarget(target);
-        String sub = eta > 0 ? ("~" + eta + " min to " + target + "%")
-                : (b.charging ? ("Target: " + target + "%") : "Zero-RAM Idle Mode");
+        String sub = eta > 0 ? ("~" + eta + " min → " + target + "%")
+                : (b.charging ? (tr("टारगेट: ", "Target: ") + target + "%") : tr("ज़ीरो-रैम आइडल मोड", "Zero-RAM Idle"));
         gaugeView.update(b.percent, target, b.charging, sub);
 
         boolean active = prefs.getBoolean(Prefs.SERVICE_RUNNING, false) && b.charging;
         GradientDrawable pillBg = new GradientDrawable();
         pillBg.setCornerRadius(dp(16));
         pillBg.setColor(active ? 0x2610B981 : 0x2694A3B8);
-        pillBg.setStroke(dp(1), active ? ACCENT_GREEN : STROKE_CLR);
+        pillBg.setStroke(dp(1), active ? ACCENT_GREEN : strokeClr);
         statusPill.setBackground(pillBg);
         statusPill.setText(active ? "⚡ ACTIVE" : "0 RAM");
-        statusPill.setTextColor(active ? ACCENT_GREEN : TEXT_SUB);
+        statusPill.setTextColor(active ? ACCENT_GREEN : textSub);
 
         if (ramStatusText != null) {
             ramStatusText.setText(active
-                    ? "● Charger Connected: Monitoring Active"
-                    : "✓ Unplugged: Background Service STOPPED (0 RAM)");
+                    ? tr("● चार्जर कनेक्ट: मॉनिटरिंग चालू है", "● Charger Connected: Monitoring Active")
+                    : tr("✓ अनप्लग: बैकग्राउंड सर्विस बंद (0 RAM)", "✓ Unplugged: Background Service STOPPED (0 RAM)"));
             ramStatusText.setTextColor(active ? ACCENT_CYAN : ACCENT_GREEN);
         }
 
@@ -790,29 +1063,30 @@ public class MainActivity extends AppCompatActivity {
 
         if (capacityText != null) {
             capacityText.setText(estCap > 0
-                    ? ("Estimated Full Capacity: ~" + estCap + " mAh\nHealth: " + b.healthText() + " • Temp: " + String.format(Locale.US, "%.1f°C", b.temperatureExactC))
-                    : ("Health: " + b.healthText() + " • Plug in charger to estimate full mAh capacity."));
+                    ? (tr("अनुमानित क्षमता: ~", "Estimated Capacity: ~") + estCap + " mAh\n"
+                    + tr("हेल्थ: ", "Health: ") + b.healthText() + " • " + String.format(Locale.US, "%.1f°C", b.temperatureExactC))
+                    : (tr("हेल्थ: ", "Health: ") + b.healthText() + " • " + tr("क्षमता मापने के लिए चार्जर लगाएं।", "Plug in charger to estimate mAh.")));
         }
     }
 
     private void updatePermissionButtons() {
         if (overlayBtn != null) {
             if (PowerReceiver.canAutoLaunch(this)) {
-                overlayBtn.setText("✓ Auto-Open on Plug-in Ready");
+                overlayBtn.setText(tr("✓ ऑटो-ओपन परमिशन चालू है", "✓ Auto-Open on Plug-in Ready"));
                 overlayBtn.setTextColor(ACCENT_GREEN);
             } else {
-                overlayBtn.setText("Enable Auto-Open Permission (Recommended)");
+                overlayBtn.setText(tr("ऑटो-ओपन परमिशन चालू करें (ज़रूरी)", "Enable Auto-Open Permission (Recommended)"));
                 overlayBtn.setTextColor(ACCENT_AMBER);
             }
         }
         if (battOptBtn != null) {
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
             if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
-                battOptBtn.setText("✓ Battery Optimization Exempted");
+                battOptBtn.setText(tr("✓ बैटरी ऑप्टिमाइज़ेशन बंद है", "✓ Battery Optimization Exempted"));
                 battOptBtn.setTextColor(ACCENT_GREEN);
             } else {
-                battOptBtn.setText("Battery Optimization बंद करें");
-                battOptBtn.setTextColor(TEXT_PRIMARY);
+                battOptBtn.setText(tr("बैटरी ऑप्टिमाइज़ेशन बंद करें", "Disable Battery Optimization"));
+                battOptBtn.setTextColor(textPrimary);
             }
         }
     }
@@ -836,7 +1110,6 @@ public class MainActivity extends AppCompatActivity {
             i.setAction(BatteryMonitorService.ACTION_START);
             ContextCompat.startForegroundService(this, i);
         } else {
-            // Strict Zero-RAM enforcement
             stopService(new Intent(this, BatteryMonitorService.class));
             prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
         }
@@ -860,5 +1133,13 @@ public class MainActivity extends AppCompatActivity {
         } catch (Exception e) {
             startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
         }
+    }
+
+    private void openNotificationSettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(i);
+        } catch (Exception ignored) {}
     }
 }

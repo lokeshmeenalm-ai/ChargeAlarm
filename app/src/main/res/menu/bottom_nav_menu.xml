@@ -11,9 +11,13 @@
     <item
         android:id="@+id/nav_safety"
         android:icon="@drawable/ic_tab_safety"
-        android:title="Auto &amp; Safe" />
+        android:title="Safety" />
     <item
         android:id="@+id/nav_history"
         android:icon="@drawable/ic_tab_history"
         android:title="History" />
+    <item
+        android:id="@+id/nav_settings"
+        android:icon="@drawable/ic_tab_settings"
+        android:title="Settings" />
 </menu>

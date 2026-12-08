@@ -33,6 +33,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.button.MaterialButton;
 
@@ -94,7 +97,9 @@ public class AlarmActivity extends AppCompatActivity {
     }
 
     private void buildUi() {
-        boolean danger = "temp".equals(type) || "theft".equals(type);
+        boolean hi = Prefs.isHindi(this);
+        boolean pinLocked = "theft".equals(type) || "motion".equals(type);
+        boolean danger = pinLocked || "temp".equals(type);
         int topColor = danger ? 0xFF3B0A14 : 0xFF0A192F;
         int bottomColor = 0xFF070B14;
         int accent = danger ? 0xFFEF4444 : 0xFF10B981;
@@ -107,6 +112,12 @@ public class AlarmActivity extends AppCompatActivity {
         root.setGravity(Gravity.CENTER);
         root.setPadding(dp(28), dp(40), dp(28), dp(40));
         root.setBackground(bg);
+
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets sb = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(dp(28), dp(36) + sb.top, dp(28), dp(36) + sb.bottom);
+            return insets;
+        });
 
         FrameLayout ringWrap = new FrameLayout(this);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(180), dp(180));
@@ -137,7 +148,7 @@ public class AlarmActivity extends AppCompatActivity {
         innerBg.setColor(0xFF131C31);
         innerBg.setStroke(dp(3), accent);
         badge.setBackground(innerBg);
-        badge.setText("temp".equals(type) ? (value + "°C") : (value + "%"));
+        badge.setText("temp".equals(type) ? (value + "°C") : ("motion".equals(type) ? "⚠" : (value + "%")));
         badge.setTextSize(38);
         badge.setTextColor(0xFFF8FAFC);
         badge.setTypeface(Typeface.DEFAULT_BOLD);
@@ -146,24 +157,24 @@ public class AlarmActivity extends AppCompatActivity {
         root.addView(ringWrap);
 
         TextView title = new TextView(this);
-        title.setText(BatteryMonitorService.titleFor(type, value));
-        title.setTextSize(26);
+        title.setText(BatteryMonitorService.titleFor(this, type, value));
+        title.setTextSize(25);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(0xFFF8FAFC);
         title.setGravity(Gravity.CENTER);
         root.addView(title);
 
         TextView msg = new TextView(this);
-        msg.setText(messageFor(type));
+        msg.setText(messageFor(hi, type));
         msg.setTextSize(15);
         msg.setTextColor(0xFFCBD5E1);
         msg.setGravity(Gravity.CENTER);
         msg.setPadding(0, dp(10), 0, dp(32));
         root.addView(msg);
 
-        if ("theft".equals(type)) {
+        if (pinLocked) {
             EditText pinInput = new EditText(this);
-            pinInput.setHint("Enter Anti-Theft PIN");
+            pinInput.setHint(hi ? "सुरक्षा PIN दर्ज करें" : "Enter Security PIN");
             pinInput.setHintTextColor(0xFF94A3B8);
             pinInput.setTextColor(0xFFF8FAFC);
             pinInput.setGravity(Gravity.CENTER);
@@ -180,7 +191,7 @@ public class AlarmActivity extends AppCompatActivity {
             root.addView(pinInput, plp);
 
             MaterialButton unlock = new MaterialButton(this);
-            unlock.setText("Unlock & Stop Alarm");
+            unlock.setText(hi ? "अनलॉक करें और अलार्म बंद करें" : "Unlock & Stop Alarm");
             unlock.setTextSize(16);
             unlock.setCornerRadius(dp(28));
             unlock.setBackgroundTintList(ColorStateList.valueOf(accent));
@@ -190,18 +201,19 @@ public class AlarmActivity extends AppCompatActivity {
                 String expected = Prefs.get(this).getString(Prefs.ANTITHEFT_PIN, "1234");
                 if (expected.equals(pinInput.getText().toString().trim())) {
                     stopAll();
-                    // Clean zero-RAM shutdown after unlocking anti-theft
-                    stopService(new Intent(this, BatteryMonitorService.class));
+                    if (!BatteryInfo.read(this).charging) {
+                        stopService(new Intent(this, BatteryMonitorService.class));
+                    }
                     finish();
                 } else {
-                    Toast.makeText(this, "गलत PIN! फिर से प्रयास करें", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, hi ? "गलत PIN! फिर से प्रयास करें" : "Wrong PIN! Try again", Toast.LENGTH_SHORT).show();
                 }
             });
             root.addView(unlock, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         } else {
             MaterialButton stop = new MaterialButton(this);
-            stop.setText("अलार्म बंद करें");
+            stop.setText(hi ? "अलार्म बंद करें" : "Dismiss Alarm");
             stop.setTextSize(17);
             stop.setCornerRadius(dp(28));
             stop.setBackgroundTintList(ColorStateList.valueOf(accent));
@@ -213,7 +225,7 @@ public class AlarmActivity extends AppCompatActivity {
 
             int snoozeMin = Prefs.get(this).getInt(Prefs.SNOOZE_MINUTES, 5);
             MaterialButton snooze = new MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
-            snooze.setText("Snooze (" + snoozeMin + " min)");
+            snooze.setText((hi ? "स्नूज़ (" : "Snooze (") + snoozeMin + (hi ? " मिनट)" : " min)"));
             snooze.setTextSize(15);
             snooze.setCornerRadius(dp(28));
             snooze.setTextColor(0xFFE2E8F0);
@@ -229,24 +241,51 @@ public class AlarmActivity extends AppCompatActivity {
         setContentView(root);
     }
 
-    private String messageFor(String t) {
+    private String messageFor(boolean hi, String t) {
         switch (t) {
-            case "full": return "बैटरी 100% भर गई है। बैटरी हेल्थ बचाने के लिए चार्जर निकाल लें।";
-            case "over": return "टारगेट से ज़्यादा चार्ज हो रहा है, कृपया चार्जर हटाएं।";
-            case "temp": return "बैटरी ज़्यादा गरम हो रही है। चार्जर हटाकर फोन ठंडा होने दें।";
-            case "theft": return "किसी ने आपका फोन चार्जर से निकाल दिया है!";
-            case "test": return "यह टेस्ट अलार्म है — साउंड, वाइब्रेशन और UI सही से काम कर रहे हैं।";
-            default: return "फोन को ओवरचार्ज से बचाने के लिए अब चार्जर निकाल लें।";
+            case "full": return hi ? "बैटरी 100% फुल हो गई है। बैटरी हेल्थ बचाने के लिए चार्जर निकाल लें।" : "Battery is 100% full. Unplug charger to protect battery health.";
+            case "over": return hi ? "टारगेट से ज़्यादा चार्ज हो रहा है, कृपया चार्जर हटाएं।" : "Charging past your target limit. Please unplug.";
+            case "temp": return hi ? "बैटरी ज़्यादा गरम हो रही है। चार्जर हटाकर फोन ठंडा होने दें।" : "Battery is overheating. Unplug and let it cool down.";
+            case "theft": return hi ? "किसी ने आपका फोन चार्जर से निकाल दिया है!" : "Someone unplugged your phone from the charger!";
+            case "motion": return hi ? "मोशन सेंसर अलर्ट: रखे हुए फोन को किसी ने छुआ या हिलाया है!" : "Motion sensor alert: Someone touched or moved your phone!";
+            case "night_limit": return hi ? "रात भर की स्मार्ट चार्जिंग सीमा (80%) पूरी हो गई है। चार्जर हटाएं।" : "Overnight smart charging cap (80%) reached. Unplug charger.";
+            case "milestone": return hi ? ("आपका कस्टम बैटरी लेवल (" + value + "%) पूरा हो गया है।") : ("Your custom battery milestone (" + value + "%) has been reached.");
+            case "test": return hi ? "यह टेस्ट अलार्म है — हिंदी वॉइस, साउंड और वाइब्रेशन सही काम कर रहे हैं।" : "Test alarm — voice, sound, and vibration are working properly.";
+            default: return hi ? "फोन को ओवरचार्ज से बचाने के लिए अब चार्जर निकाल लें।" : "Target reached. Unplug your charger now.";
         }
+    }
+
+    private String spokenText(boolean hi, String t) {
+        if (hi) {
+            switch (t) {
+                case "full": return "बैटरी फुल हो गई है। कृपया चार्जर निकाल लें।";
+                case "over": return "चेतावनी। बैटरी " + value + " प्रतिशत से ज़्यादा ओवरचार्ज हो रही है।";
+                case "temp": return "सावधान। बैटरी बहुत गरम हो गई है। तापमान " + value + " डिग्री सेल्सियस है।";
+                case "theft": return "सावधान। चार्जर निकाल दिया गया है।";
+                case "motion": return "सावधान। किसी ने आपका फोन हिलाया है।";
+                case "night_limit": return "नाइट स्मार्ट चार्जिंग सीमा पूरी हो गई है। बैटरी " + value + " प्रतिशत है।";
+                case "milestone": return "बैटरी " + value + " प्रतिशत चार्ज हो गई है।";
+                case "test": return "यह चार्ज अलार्म का टेस्ट है। बैटरी " + value + " प्रतिशत है।";
+                default: return "बैटरी " + value + " प्रतिशत चार्ज हो गई है। कृपया चार्जर निकाल लें।";
+            }
+        }
+        return BatteryMonitorService.titleFor(this, t, value) + ". Please check your phone.";
     }
 
     private void startVoiceAnnouncement() {
         if (!Prefs.get(this).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
+        boolean hi = Prefs.isHindi(this);
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS && tts != null) {
-                tts.setLanguage(Locale.US);
-                String spoken = BatteryMonitorService.titleFor(type, value) + ". Please check your charger.";
-                tts.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "charge_alarm_tts");
+                Locale targetLocale = hi ? new Locale("hi", "IN") : Locale.US;
+                int res = tts.setLanguage(targetLocale);
+                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    tts.setLanguage(Locale.US);
+                }
+                tts.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                tts.speak(spokenText(hi, type), TextToSpeech.QUEUE_FLUSH, null, "charge_alarm_tts");
             }
         });
     }
@@ -289,7 +328,7 @@ public class AlarmActivity extends AppCompatActivity {
 
     private void startVibration() {
         if (!Prefs.get(this).getBoolean(Prefs.VIBRATE_ENABLED, true)) return;
-        long[] pattern = {0, 600, 300, 600, 300, 900};
+        long[] pattern = Prefs.getVibrationPattern(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             VibratorManager vm = (VibratorManager) getSystemService(VIBRATOR_MANAGER_SERVICE);
             vibrator = vm.getDefaultVibrator();

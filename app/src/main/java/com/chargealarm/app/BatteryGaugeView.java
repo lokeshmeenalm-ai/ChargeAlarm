@@ -15,7 +15,8 @@ public class BatteryGaugeView extends View {
     private float animatedPercent = 0f;
     private int targetPercent = 80;
     private boolean charging = false;
-    private String subtitle = "Checking battery...";
+    private boolean darkTheme = true;
+    private String subtitle = "";
 
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -32,35 +33,40 @@ public class BatteryGaugeView extends View {
         float d = getResources().getDisplayMetrics().density;
 
         trackPaint.setStyle(Paint.Style.STROKE);
-        trackPaint.setStrokeWidth(16f * d);
+        trackPaint.setStrokeWidth(15f * d);
         trackPaint.setStrokeCap(Paint.Cap.ROUND);
-        trackPaint.setColor(0xFF1E293B);
 
         glowPaint.setStyle(Paint.Style.STROKE);
-        glowPaint.setStrokeWidth(26f * d);
+        glowPaint.setStrokeWidth(24f * d);
         glowPaint.setStrokeCap(Paint.Cap.ROUND);
-        glowPaint.setColor(0x2238BDF8);
 
         progressPaint.setStyle(Paint.Style.STROKE);
-        progressPaint.setStrokeWidth(16f * d);
+        progressPaint.setStrokeWidth(15f * d);
         progressPaint.setStrokeCap(Paint.Cap.ROUND);
 
         markerPaint.setStyle(Paint.Style.FILL);
-        markerPaint.setColor(0xFFF8FAFC);
 
-        percentPaint.setColor(0xFFF8FAFC);
         percentPaint.setTextAlign(Paint.Align.CENTER);
-        percentPaint.setTextSize(46f * d);
+        percentPaint.setTextSize(44f * d);
         percentPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
 
-        statusPaint.setColor(0xFF38BDF8);
         statusPaint.setTextAlign(Paint.Align.CENTER);
-        statusPaint.setTextSize(14f * d);
+        statusPaint.setTextSize(13f * d);
         statusPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
 
-        subPaint.setColor(0xFF94A3B8);
         subPaint.setTextAlign(Paint.Align.CENTER);
-        subPaint.setTextSize(12.5f * d);
+        subPaint.setTextSize(12f * d);
+
+        setDarkTheme(true);
+    }
+
+    public void setDarkTheme(boolean dark) {
+        this.darkTheme = dark;
+        trackPaint.setColor(dark ? 0xFF1E293B : 0xFFE2E8F0);
+        markerPaint.setColor(dark ? 0xFFF8FAFC : 0xFF0F172A);
+        percentPaint.setColor(dark ? 0xFFF8FAFC : 0xFF0F172A);
+        subPaint.setColor(dark ? 0xFF94A3B8 : 0xFF475569);
+        invalidate();
     }
 
     public void update(int percent, int target, boolean isCharging, String subText) {
@@ -70,7 +76,7 @@ public class BatteryGaugeView extends View {
 
         if (animator != null) animator.cancel();
         animator = ValueAnimator.ofFloat(animatedPercent, percent);
-        animator.setDuration(450);
+        animator.setDuration(420);
         animator.setInterpolator(new DecelerateInterpolator());
         animator.addUpdateListener(a -> {
             animatedPercent = (float) a.getAnimatedValue();
@@ -82,7 +88,7 @@ public class BatteryGaugeView extends View {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         float d = getResources().getDisplayMetrics().density;
-        int size = (int) (220 * d);
+        int size = (int) (210 * d);
         int w = resolveSize(size, widthMeasureSpec);
         int h = resolveSize(size, heightMeasureSpec);
         int min = Math.min(w, h);
@@ -93,13 +99,13 @@ public class BatteryGaugeView extends View {
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float d = getResources().getDisplayMetrics().density;
-        float pad = 22f * d;
+        float pad = 20f * d;
         float cx = getWidth() / 2f;
         float cy = getHeight() / 2f;
         arcRect.set(pad, pad, getWidth() - pad, getHeight() - pad);
 
         int accent = accentColor((int) animatedPercent);
-        glowPaint.setColor((accent & 0x00FFFFFF) | 0x26000000);
+        glowPaint.setColor((accent & 0x00FFFFFF) | (darkTheme ? 0x26000000 : 0x1E000000));
         statusPaint.setColor(accent);
 
         float startAngle = 135f;
@@ -110,28 +116,27 @@ public class BatteryGaugeView extends View {
 
         if (sweep > 0.5f) {
             progressPaint.setShader(new SweepGradient(cx, cy,
-                    new int[]{0xFF38BDF8, accent, 0xFF10B981, 0xFF38BDF8}, null));
+                    new int[]{0xFF0284C7, accent, 0xFF10B981, 0xFF0284C7}, null));
             canvas.drawArc(arcRect, startAngle, sweep, false, glowPaint);
             canvas.drawArc(arcRect, startAngle, sweep, false, progressPaint);
         }
 
-        // Target percentage marker dot on the ring
         float targetAngleDeg = startAngle + maxSweep * (targetPercent / 100f);
         double rad = Math.toRadians(targetAngleDeg);
         float radius = (getWidth() - 2f * pad) / 2f;
         float mx = cx + (float) (radius * Math.cos(rad));
         float my = cy + (float) (radius * Math.sin(rad));
-        canvas.drawCircle(mx, my, 5.5f * d, markerPaint);
+        canvas.drawCircle(mx, my, 5f * d, markerPaint);
 
         canvas.drawText(Math.round(animatedPercent) + "%", cx, cy + 8f * d, percentPaint);
-        canvas.drawText(charging ? "⚡ CHARGING" : "● ON BATTERY", cx, cy - 34f * d, statusPaint);
-        canvas.drawText(subtitle, cx, cy + 36f * d, subPaint);
+        canvas.drawText(charging ? "⚡ CHARGING" : "● ON BATTERY", cx, cy - 32f * d, statusPaint);
+        canvas.drawText(subtitle, cx, cy + 34f * d, subPaint);
     }
 
     private int accentColor(int pct) {
         if (pct <= 20) return 0xFFEF4444;
         if (pct < 50) return 0xFFF59E0B;
         if (pct >= 80) return 0xFF10B981;
-        return 0xFF38BDF8;
+        return 0xFF0EA5E9;
     }
 }
