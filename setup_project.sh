@@ -206,10 +206,11 @@ unplug_replacement = (
     '        }'
 )
 bms_txt, n_unp = re.subn(
-    r'if\s*\(\s*!b\.charging[^)\n]*\)\s*\{\s*stopMonitoring\(\);\s*return;\s*\}',
+    r'if\s*\(\s*!b\.charging[^{]*\{\s*stopMonitoring\(\);\s*return;\s*\}',
     lambda m: unplug_replacement,
     bms_txt,
-    count=1
+    count=1,
+    flags=re.DOTALL
 )
 assert n_unp == 1, "unplug check in handle() not found"
 
