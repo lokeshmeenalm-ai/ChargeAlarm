@@ -437,15 +437,21 @@ patch_file("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", [
 ])
 
 patch_file("app/src/main/java/com/chargealarm/app/AlarmActivity.java", [
-    (
-        'startVoiceAnnouncement();',
-        'boolean handledBySvc = getIntent() != null && getIntent().getBooleanExtra("handled_by_service", false);\n'
-        '        if (!handledBySvc) startVoiceAnnouncement();'
-    ),
-    (
-        'startAlarmMedia();',
-        'if (!handledBySvc) startAlarmMedia();'
-    ),
+    ( 
+        '        boolean shouldPlayAudio = !quietMode && canPlaySoundNow();\n'
+        '        if (shouldPlayAudio) {\n'
+        '            startAlarmSound();\n'
+        '            startVoiceAnnouncement();\n'
+        '        }\n'
+        '        startVibration();', 
+        '        boolean handledBySvc = getIntent() != null && getIntent().getBooleanExtra("handled_by_service", false);\n'
+        '        boolean shouldPlayAudio = !handledBySvc && !quietMode && canPlaySoundNow();\n'
+        '        if (shouldPlayAudio) {\n'
+        '            startAlarmSound();\n'
+        '            startVoiceAnnouncement();\n'
+        '        }\n'
+        '        if (!handledBySvc) startVibration();'
+    ),    
     (
         'private void stopAll() {\n'
         '        try { if (alarmWakeLock != null && alarmWakeLock.isHeld()) alarmWakeLock.release(); } catch (Exception ignored) {}',
