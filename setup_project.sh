@@ -277,13 +277,18 @@ ensure_import("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java"
 ensure_import("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", "import android.os.VibrationEffect;")
 ensure_import("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", "import android.os.Vibrator;")
 ensure_import("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", "import android.speech.tts.TextToSpeech;")
+bms_p = pathlib.Path("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java")
+bms_txt = bms_p.read_text(encoding="utf-8")
+bms_txt, n_th = re.subn(
+    r'(public\s+static\s+final\s+String\s+ACTION_THEFT\s*=\s*"[^"]+";)',
+    r'\1\n    public static final String ACTION_STOP_ALARM = "com.chargealarm.app.STOP_ALARM";',
+    bms_txt,
+    count=1
+)
+assert n_th == 1, "ACTION_THEFT not found"
+bms_p.write_text(bms_txt, encoding="utf-8")
 
 patch_file("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", [
-    (
-        'public static final String ACTION_THEFT = "com.chargealarm.app.THEFT";',
-        'public static final String ACTION_THEFT = "com.chargealarm.app.THEFT";\n'
-        '    public static final String ACTION_STOP_ALARM = "com.chargealarm.app.STOP_ALARM";'
-    ),
     (
         'private int motionHitCount = 0;',
         'private int motionHitCount = 0;\n'
