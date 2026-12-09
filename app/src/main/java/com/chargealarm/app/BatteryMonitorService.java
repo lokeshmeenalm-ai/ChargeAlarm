@@ -101,7 +101,11 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, true).apply();
 
         if (!registered) {
-            registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            try {
+                androidx.core.content.ContextCompat.registerReceiver(this, batteryReceiver,
+                        new IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                        androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+            } catch (Exception ignored) {}
             registered = true;
         }
         syncMotionSensor();

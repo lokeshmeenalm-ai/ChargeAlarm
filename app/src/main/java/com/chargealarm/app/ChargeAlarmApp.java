@@ -1,0 +1,60 @@
+package com.chargealarm.app;
+
+import android.app.Application;
+import android.content.Intent;
+import android.os.Build;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+public class ChargeAlarmApp extends Application {
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        final Thread.UncaughtExceptionHandler defaultHandler = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            try {
+                String report = buildCrashReport(thread, throwable);
+                saveCrashReport(report);
+                Intent i = new Intent(this, CrashActivity.class);
+                i.putExtra(CrashActivity.EXTRA_REPORT, report);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(i);
+                try { Thread.sleep(250); } catch (InterruptedException ignored) {}
+                android.os.Process.killProcess(android.os.Process.myPid());
+                System.exit(10);
+            } catch (Throwable t) {
+                if (defaultHandler != null) defaultHandler.uncaughtException(thread, throwable);
+            }
+        });
+    }
+
+    private String buildCrashReport(Thread thread, Throwable throwable) {
+        StringWriter sw = new StringWriter();
+        PrintWriter pw = new PrintWriter(sw);
+        pw.println("ChargeAlarm v8.2 Crash Report");
+        pw.println("Time: " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()));
+        pw.println("Device: " + Build.MANUFACTURER + " " + Build.MODEL + " (SDK " + Build.VERSION.SDK_INT + ")");
+        pw.println("Thread: " + (thread != null ? thread.getName() : "unknown"));
+        pw.println("----------------------------------------");
+        if (throwable != null) throwable.printStackTrace(pw);
+        pw.flush();
+        return sw.toString();
+    }
+
+    private void saveCrashReport(String report) {
+        try {
+            File f = new File(getFilesDir(), "last_crash.txt");
+            try (FileOutputStream fos = new FileOutputStream(f)) {
+                fos.write(report.getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) {}
+    }
+}

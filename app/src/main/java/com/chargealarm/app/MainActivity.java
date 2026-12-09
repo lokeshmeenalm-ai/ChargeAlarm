@@ -116,27 +116,33 @@ public class MainActivity extends AppCompatActivity {
         isDark = Prefs.isDark(this);
         isHi = Prefs.isHindi(this);
 
-        // Material 3 (Material You) Theme + Android 12+ Dynamic Color from Wallpaper
+        // Material 3 (Material You) Theme + Android 12+ Dynamic Color (crash-safe)
         setTheme(isDark ? R.style.Theme_ChargeAlarm_Dark : R.style.Theme_ChargeAlarm_Light);
-        if (prefs.getBoolean(Prefs.DYNAMIC_COLOR_ENABLED, true)) {
-            DynamicColors.applyToActivityIfAvailable(this);
-        }
+        try {
+            if (prefs.getBoolean(Prefs.DYNAMIC_COLOR_ENABLED, true)) {
+                DynamicColors.applyToActivityIfAvailable(this);
+            }
+        } catch (Throwable ignored) {}
         super.onCreate(savedInstanceState);
 
-        resolveMaterial3Colors();
-        askNotificationPermission();
-        syncServiceWithChargerState();
-        BatteryCheckReceiver.syncSchedule(this);
+        try { resolveMaterial3Colors(); } catch (Throwable ignored) {}
+        try { askNotificationPermission(); } catch (Throwable ignored) {}
+        try { syncServiceWithChargerState(); } catch (Throwable ignored) {}
+        try { BatteryCheckReceiver.syncSchedule(this); } catch (Throwable ignored) {}
 
-        BatteryInfo b = BatteryInfo.read(this);
-        new ChargeHistoryStore(this).recordHealthSnapshot(
-                BatteryMonitorService.computeHealthScore(b, b.temperatureC), b.temperatureC);
+        try {
+            BatteryInfo b = BatteryInfo.read(this);
+            new ChargeHistoryStore(this).recordHealthSnapshot(
+                    BatteryMonitorService.computeHealthScore(b, b.temperatureC), b.temperatureC);
+        } catch (Throwable ignored) {}
 
         buildUi();
 
-        ContextCompat.registerReceiver(this, closeAppReceiver,
-                new IntentFilter(Prefs.ACTION_CLOSE_APP), ContextCompat.RECEIVER_NOT_EXPORTED);
-        closeReceiverRegistered = true;
+        try {
+            ContextCompat.registerReceiver(this, closeAppReceiver,
+                    new IntentFilter(Prefs.ACTION_CLOSE_APP), ContextCompat.RECEIVER_NOT_EXPORTED);
+            closeReceiverRegistered = true;
+        } catch (Throwable ignored) {}
     }
 
     private void resolveMaterial3Colors() {
@@ -209,7 +215,7 @@ public class MainActivity extends AppCompatActivity {
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
-        appSub.setText(tr("ज़ीरो-रैम • Material You v7.0", "Zero-RAM • Material You v7.0"));
+        appSub.setText(tr("ज़ीरो-रैम • Material You v8.2", "Zero-RAM • Material You v7.0"));
         appSub.setTextSize(11.5f);
         appSub.setTextColor(textSub);
         titleCol.addView(appSub);
@@ -1245,12 +1251,14 @@ public class MainActivity extends AppCompatActivity {
     private interface IntConsumer { void accept(int v); }
 
     private Slider createSlider(int min, int max, int step, int current, IntConsumer onChange) {
-        int clamped = clamp(current, min, max);
-        int snapped = min + ((clamped - min) / step) * step;
+        int safeMax = Math.max(min + 1, max);
+        int safeStep = (step > 0 && (safeMax - min) % step == 0) ? step : 1;
+        int clamped = clamp(current, min, safeMax);
+        int snapped = min + ((clamped - min) / safeStep) * safeStep;
         Slider slider = new Slider(this);
+        slider.setValueTo(safeMax);
         slider.setValueFrom(min);
-        slider.setValueTo(max);
-        slider.setStepSize(step);
+        slider.setStepSize(safeStep);
         slider.setValue(snapped);
         slider.setTrackActiveTintList(ColorStateList.valueOf(accentPrimary));
         slider.setTrackInactiveTintList(ColorStateList.valueOf(strokeClr));
@@ -1378,6 +1386,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void renderIntruderLogs() {
         if (intruderLogContainer == null || intruderCountPill == null) return;
+        try {
         boolean enabled = prefs.getBoolean(Prefs.INTRUDER_SELFIE_ENABLED, false);
         boolean hasPerm = IntruderSelfieManager.hasCameraPermission(this);
         List<IntruderSelfieManager.Entry> entries = IntruderSelfieManager.getEntries(this);
@@ -1431,6 +1440,7 @@ public class MainActivity extends AppCompatActivity {
             rowLp.bottomMargin = dp(8);
             intruderLogContainer.addView(row, rowLp);
         }
+        } catch (Throwable ignored) {}
     }
 
     private void showIntruderPhotoDialog(IntruderSelfieManager.Entry e) {
@@ -1456,6 +1466,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void renderIdleAndMonthlyAnalytics(ChargeHistoryStore store) {
+        try {
         ChargeHistoryStore.MonthlySummary ms = store.getMonthlySummary();
         if (idleLatestVal != null) {
             idleLatestVal.setText(ms.latestIdleRate >= 0 ? String.format(Locale.US, "%.2f%%/h", ms.latestIdleRate) : "--");
@@ -1532,6 +1543,7 @@ public class MainActivity extends AppCompatActivity {
                         "Monthly average gain was +" + ms.avgGainPct + "% per session (" + ms.sessionCount + " sessions, " + ms.idleCount + " idle cycles)" + heatNote + "."));
             }
         }
+        } catch (Throwable ignored) {}
     }
 
     @Override

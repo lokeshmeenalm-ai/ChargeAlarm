@@ -15,6 +15,7 @@
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
     <application
+        android:name=".ChargeAlarmApp"
         android:theme="@style/AppTheme"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
@@ -65,5 +66,9 @@
         <receiver android:name=".SnoozeReceiver" android:exported="false" />
         <receiver android:name=".BatteryCheckReceiver" android:exported="false" />
 
+            <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     </application>
 </manifest>
