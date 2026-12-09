@@ -34,12 +34,14 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private static final int N_MONITOR = 2001;
     private static final int N_ALARM = 2002;
     private static final int N_SLOW = 2003;
+    private static final int N_COOLDOWN = 2004;
 
     private boolean registered = false;
     private boolean sensorRegistered = false;
     private boolean targetFired, fullFired, overFired, tempFired, slowFired, motionFired, nightFired;
     private boolean sessionSaved = false;
     private long sessionStart;
+    private long lastRepeatTime = 0;
     private int sessionStartPct;
     private int peakTempC;
     private String sessionPlug = "AC";
@@ -91,6 +93,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         firedMilestones.clear();
         sessionSaved = false;
         sessionStart = System.currentTimeMillis();
+        lastRepeatTime = 0;
         sessionStartPct = b.percent;
         peakTempC = b.temperatureC;
         sessionPlug = b.plugText();
@@ -104,14 +107,13 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         startForeground(N_MONITOR, monitorNotification(b));
 
         if (!alreadyRunning) {
-            // Auto Background Task Control on charger plug-in
             if (prefs.getBoolean(Prefs.AUTO_BG_CLEAN_ENABLED, true)) {
                 BackgroundTaskOptimizer.clean(this);
             }
-            // Respectful Hindi/English voice greeting on charger connect
             if (prefs.getBoolean(Prefs.PLUG_VOICE_ENABLED, true) && !Prefs.isQuietNow(this)) {
-                int etaFull = b.estimatedMinutesToTarget(100);
-                VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.connectedText(this, etaFull));
+                int target = Prefs.effectiveTargetPercent(this);
+                VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.connectedText(
+                        this, b.estimatedMinutesToTarget(target), target, b.estimatedMinutesToTarget(100)));
             }
         }
     }
@@ -212,20 +214,24 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
         boolean monitor = prefs.getBoolean(Prefs.MONITOR_ENABLED, true);
         int target = Prefs.effectiveTargetPercent(this);
+        int tempLimit = prefs.getInt(Prefs.TEMP_WARNING_LEVEL, 45);
 
         if (prefs.getBoolean(Prefs.SMART_NIGHT_LIMIT, false) && Prefs.isNightNow()) {
             if (!nightFired && b.percent >= 80) {
                 nightFired = true;
+                lastRepeatTime = System.currentTimeMillis();
                 fireAlarm(b.percent, "night_limit");
             }
         }
 
         if (monitor && !targetFired && b.percent >= target) {
             targetFired = true;
+            lastRepeatTime = System.currentTimeMillis();
             fireAlarm(b.percent, "charge");
         }
         if (prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true) && !fullFired && b.percent >= 100) {
             fullFired = true;
+            lastRepeatTime = System.currentTimeMillis();
             fireAlarm(100, "full");
         }
         if (prefs.getBoolean(Prefs.OVERCHARGE_REMINDER, true) && targetFired && !overFired
@@ -233,10 +239,31 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             overFired = true;
             fireAlarm(b.percent, "over");
         }
-        if (prefs.getBoolean(Prefs.TEMP_WARNING_ENABLED, true) && !tempFired
-                && b.temperatureC >= prefs.getInt(Prefs.TEMP_WARNING_LEVEL, 45)) {
+
+        // Repeat Reminder if charger is still plugged in after target/full
+        if (prefs.getBoolean(Prefs.REPEAT_REMINDER_ENABLED, true) && (targetFired || fullFired)) {
+            long intervalMs = Math.max(1, prefs.getInt(Prefs.REPEAT_INTERVAL_MIN, 3)) * 60000L;
+            long now = System.currentTimeMillis();
+            if (lastRepeatTime > 0 && (now - lastRepeatTime) >= intervalMs) {
+                lastRepeatTime = now;
+                if (!Prefs.isQuietNow(this)) {
+                    VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.repeatReminderText(this, b.percent));
+                }
+            }
+        }
+
+        // Overheat & Cool-Down Alert
+        if (prefs.getBoolean(Prefs.TEMP_WARNING_ENABLED, true) && !tempFired && b.temperatureC >= tempLimit) {
             tempFired = true;
             fireAlarm(b.temperatureC, "temp");
+        } else if (tempFired && b.temperatureC <= (tempLimit - 4)) {
+            tempFired = false;
+            if (prefs.getBoolean(Prefs.COOLDOWN_ALERT_ENABLED, true)) {
+                notifyCooldown(b.temperatureC);
+                if (!Prefs.isQuietNow(this)) {
+                    VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.cooldownText(this));
+                }
+            }
         }
 
         if (prefs.getBoolean(Prefs.CUSTOM_ALERTS_ENABLED, true)) {
@@ -254,6 +281,18 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             slowFired = true;
             notifySlowCharger(b.currentNowMa);
         }
+    }
+
+    private void notifyCooldown(int tempC) {
+        boolean hi = Prefs.isHindi(this);
+        Notification n = new NotificationCompat.Builder(this, CH_MONITOR)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(hi ? ("तापमान सामान्य (" + tempC + "°C)") : ("Temperature Normal (" + tempC + "°C)"))
+                .setContentText(VoiceAnnouncer.cooldownText(this))
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setAutoCancel(true)
+                .build();
+        getSystemService(NotificationManager.class).notify(N_COOLDOWN, n);
     }
 
     private void notifySlowCharger(int ma) {

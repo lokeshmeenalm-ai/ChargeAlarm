@@ -1,11 +1,10 @@
-ChargeAlarm 6.0 — Zero-RAM Auto Battery Guard
+ChargeAlarm 7.0 — Material You Zero-RAM Edition
 
-What's New in 6.0 (All v5.0 features preserved):
-- Dedicated On/Off Toggle Switch for EVERY single feature
-- Auto Background Task Control on charger connect
-- Respectful Hindi Voice Announcements (plug-in with ETA, unplug, target, full, low battery, overheat, standby drain)
-- Low Battery Charging Alert (configurable 5%–40%)
-- Standby Drain Alert (screen-off abnormal battery drop detection)
-- Fast Charging Detector live banner on Dashboard
-- Smart Suggestions Panel below Weekly Battery Health Chart in History tab
-- Smart Charging Scheduler for daily charging routines
+What's New in 7.0:
+- Full Material 3 (Material You) Redesign with Android 12+ Dynamic Color (wallpaper-adaptive) + Dark/Light Mode
+- 26dp rounded cards, pill-shaped buttons, smooth tab micro-animations
+- Dual ETA on Monitor Dashboard (Target % ETA + 100% Full Charge ETA)
+- Dedicated Voice Settings (TTS): Voice Picker (all installed Hindi Male/Female voices), Speed & Pitch sliders, Test Voice button, Force Speaker toggle
+- Cool-Down Alert when battery returns to normal temperature after overheating
+- Smart Alarm Logic: Gradual Rising Alarm, Repeat Reminder (1–15 min interval), Override Silent Mode
+- Preserves all v5.0 & v6.0 features with strict Zero-RAM auto start/stop architecture

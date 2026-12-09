@@ -39,8 +39,6 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.button.MaterialButton;
 
-import java.util.Locale;
-
 public class AlarmActivity extends AppCompatActivity {
 
     private MediaPlayer player;
@@ -49,7 +47,7 @@ public class AlarmActivity extends AppCompatActivity {
     private TextToSpeech tts;
     private String cameraId;
     private boolean torchOn;
-    private float volume = 0.2f;
+    private float volume = 0.15f;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable volumeUp, torchBlink, autoStop;
@@ -69,7 +67,8 @@ public class AlarmActivity extends AppCompatActivity {
         quietMode = getIntent().getBooleanExtra("quiet", false);
         if (type == null) type = "charge";
 
-        if (!quietMode) {
+        boolean shouldPlayAudio = !quietMode && canPlaySoundNow();
+        if (shouldPlayAudio) {
             startAlarmSound();
             startVoiceAnnouncement();
         }
@@ -77,6 +76,13 @@ public class AlarmActivity extends AppCompatActivity {
         startFlashlight();
         scheduleAutoStop();
         buildUi();
+    }
+
+    private boolean canPlaySoundNow() {
+        boolean isCritical = "theft".equals(type) || "motion".equals(type) || "temp".equals(type);
+        if (isCritical || Prefs.get(this).getBoolean(Prefs.OVERRIDE_SILENT_MODE, true)) return true;
+        AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        return am == null || am.getRingerMode() == AudioManager.RINGER_MODE_NORMAL;
     }
 
     private void showOverLockScreen() {
@@ -181,7 +187,7 @@ public class AlarmActivity extends AppCompatActivity {
             pinInput.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
             GradientDrawable inputBg = new GradientDrawable();
             inputBg.setColor(0xFF1E293B);
-            inputBg.setCornerRadius(dp(14));
+            inputBg.setCornerRadius(dp(20));
             inputBg.setStroke(dp(1), 0xFF334155);
             pinInput.setBackground(inputBg);
             pinInput.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -243,17 +249,9 @@ public class AlarmActivity extends AppCompatActivity {
 
     private void startVoiceAnnouncement() {
         if (!Prefs.get(this).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
-        boolean hi = Prefs.isHindi(this);
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS && tts != null) {
-                Locale targetLocale = hi ? new Locale("hi", "IN") : Locale.US;
-                int res = tts.setLanguage(targetLocale);
-                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    tts.setLanguage(Locale.US);
-                }
-                tts.setAudioAttributes(new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                VoiceAnnouncer.applySettings(this, tts);
                 tts.speak(VoiceAnnouncer.alarmSpokenText(this, type, value),
                         TextToSpeech.QUEUE_FLUSH, null, "charge_alarm_tts");
             }
@@ -262,9 +260,12 @@ public class AlarmActivity extends AppCompatActivity {
 
     private void startAlarmSound() {
         try {
+            boolean forceSpeaker = Prefs.get(this).getBoolean(Prefs.FORCE_SPEAKER_ENABLED, true);
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-            if (am != null) am.setStreamVolume(AudioManager.STREAM_ALARM,
-                    am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
+            if (am != null && Prefs.get(this).getBoolean(Prefs.OVERRIDE_SILENT_MODE, true)) {
+                am.setStreamVolume(AudioManager.STREAM_ALARM,
+                        am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
+            }
 
             String customUri = Prefs.get(this).getString(Prefs.ALARM_RINGTONE_URI, "");
             Uri uri = (customUri != null && !customUri.isEmpty())
@@ -275,7 +276,7 @@ public class AlarmActivity extends AppCompatActivity {
             player = new MediaPlayer();
             player.setDataSource(this, uri);
             player.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setUsage(forceSpeaker ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             player.setLooping(true);
 
@@ -286,10 +287,10 @@ public class AlarmActivity extends AppCompatActivity {
                     @Override public void run() {
                         volume = Math.min(1f, volume + 0.1f);
                         if (player != null) player.setVolume(volume, volume);
-                        if (volume < 1f) handler.postDelayed(this, 1500);
+                        if (volume < 1f) handler.postDelayed(this, 2000);
                     }
                 };
-                handler.postDelayed(volumeUp, 1500);
+                handler.postDelayed(volumeUp, 2000);
             }
             player.prepare();
             player.start();

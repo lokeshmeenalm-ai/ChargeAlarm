@@ -1,44 +1,81 @@
 package com.chargealarm.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 
 import java.util.Locale;
+import java.util.Set;
 
 public class VoiceAnnouncer {
+
+    public static void applySettings(Context ctx, TextToSpeech engine) {
+        if (ctx == null || engine == null) return;
+        SharedPreferences p = Prefs.get(ctx);
+        boolean hi = Prefs.isHindi(ctx);
+
+        Locale loc = hi ? new Locale("hi", "IN") : Locale.US;
+        int res = engine.setLanguage(loc);
+        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+            engine.setLanguage(Locale.US);
+        }
+
+        // Apply saved custom voice if selected
+        String savedVoice = p.getString(Prefs.TTS_VOICE_NAME, "");
+        if (savedVoice != null && !savedVoice.isEmpty()) {
+            try {
+                Set<Voice> voices = engine.getVoices();
+                if (voices != null) {
+                    for (Voice v : voices) {
+                        if (savedVoice.equals(v.getName())) {
+                            engine.setVoice(v);
+                            break;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        float speed = Math.max(0.5f, Math.min(2.0f, p.getInt(Prefs.TTS_SPEED_PCT, 100) / 100f));
+        float pitch = Math.max(0.5f, Math.min(2.0f, p.getInt(Prefs.TTS_PITCH_PCT, 100) / 100f));
+        engine.setSpeechRate(speed);
+        engine.setPitch(pitch);
+
+        boolean forceSpeaker = p.getBoolean(Prefs.FORCE_SPEAKER_ENABLED, true);
+        engine.setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(forceSpeaker ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build());
+    }
 
     public static void speakOnce(Context context, String text) {
         if (context == null || text == null || text.isEmpty()) return;
         if (!Prefs.get(context).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
+        speakForce(context, text);
+    }
 
+    public static void speakForce(Context context, String text) {
+        if (context == null || text == null || text.isEmpty()) return;
         final Context appCtx = context.getApplicationContext();
-        final boolean hi = Prefs.isHindi(appCtx);
         final TextToSpeech[] holder = new TextToSpeech[1];
         final Handler h = new Handler(Looper.getMainLooper());
 
         holder[0] = new TextToSpeech(appCtx, status -> {
             TextToSpeech engine = holder[0];
             if (status == TextToSpeech.SUCCESS && engine != null) {
-                Locale loc = hi ? new Locale("hi", "IN") : Locale.US;
-                int res = engine.setLanguage(loc);
-                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    engine.setLanguage(Locale.US);
-                }
-                engine.setAudioAttributes(new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build());
+                applySettings(appCtx, engine);
                 engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String utteranceId) {}
                     @Override public void onDone(String utteranceId) { safeShutdown(engine); }
                     @Override public void onError(String utteranceId) { safeShutdown(engine); }
                 });
                 engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ca_once_" + System.currentTimeMillis());
-                h.postDelayed(() -> safeShutdown(engine), 9000);
+                h.postDelayed(() -> safeShutdown(engine), 10000);
             } else {
                 safeShutdown(engine);
             }
@@ -54,72 +91,76 @@ public class VoiceAnnouncer {
         } catch (Exception ignored) {}
     }
 
-    public static String connectedText(Context c, int etaMinutes) {
+    public static String connectedText(Context c, int etaTarget, int targetPct, int etaFull) {
         if (Prefs.isHindi(c)) {
             String base = "नमस्ते, आपका चार्जर जुड़ गया है। अब बैटरी चार्ज हो रही है।";
-            if (etaMinutes > 0) {
-                base += " फुल चार्ज होने में लगभग " + etaMinutes + " मिनट लगेंगे।";
-            }
+            if (etaTarget > 0) base += " " + targetPct + " प्रतिशत तक लगभग " + etaTarget + " मिनट लगेंगे।";
+            else if (etaFull > 0) base += " फुल चार्ज होने में लगभग " + etaFull + " मिनट लगेंगे।";
             return base;
         }
         String base = "Hello, your charger is connected. Charging has started.";
-        if (etaMinutes > 0) base += " Estimated time to full charge is about " + etaMinutes + " minutes.";
+        if (etaFull > 0) base += " Estimated time to full charge is about " + etaFull + " minutes.";
         return base;
     }
 
     public static String disconnectedText(Context c) {
-        if (Prefs.isHindi(c)) {
-            return "चार्जर हटा दिया गया है, चार्जिंग बंद हो गई है।";
-        }
-        return "Charger disconnected. Charging has stopped.";
+        return Prefs.isHindi(c)
+                ? "चार्जर हटा दिया गया है, चार्जिंग बंद हो गई है।"
+                : "Charger disconnected. Charging has stopped.";
+    }
+
+    public static String cooldownText(Context c) {
+        return Prefs.isHindi(c)
+                ? "अब आपका फोन सामान्य तापमान पर आ गया है, चार्जिंग सुरक्षित रूप से चल रही है।"
+                : "Your phone has cooled down to a safe temperature. Charging is continuing safely.";
+    }
+
+    public static String repeatReminderText(Context c, int pct) {
+        return Prefs.isHindi(c)
+                ? ("कृपया ध्यान दें, बैटरी " + pct + " प्रतिशत तक चार्ज हो चुकी है। सुरक्षित रहने के लिए कृपया चार्जर हटा लें।")
+                : ("Gentle reminder: battery is at " + pct + " percent. Please unplug your charger.");
+    }
+
+    public static String testVoiceSample(Context c) {
+        return Prefs.isHindi(c)
+                ? "नमस्ते! यह चार्ज अलार्म की चुनी हुई हिंदी आवाज़ है। आपकी बैटरी की सुरक्षा के लिए मैं तैयार हूँ।"
+                : "Hello! This is your selected ChargeAlarm voice. Ready to protect your battery.";
     }
 
     public static String lowBatteryText(Context c, int pct) {
-        if (Prefs.isHindi(c)) {
-            return "कृपया ध्यान दें, बैटरी कम होकर " + pct + " प्रतिशत रह गई है, कृपया फोन को चार्ज पर लगा लें।";
-        }
-        return "Attention please, battery has dropped to " + pct + " percent. Please connect your charger.";
+        return Prefs.isHindi(c)
+                ? ("कृपया ध्यान दें, बैटरी कम होकर " + pct + " प्रतिशत रह गई है, कृपया फोन को चार्ज पर लगा लें।")
+                : ("Attention please, battery has dropped to " + pct + " percent. Please connect your charger.");
     }
 
     public static String standbyDrainText(Context c, int dropPct) {
-        if (Prefs.isHindi(c)) {
-            return "कृपया ध्यान दें, स्क्रीन बंद होने पर बैटरी अचानक " + dropPct + " प्रतिशत घट गई है। कृपया फोन की जाँच करें या चार्ज पर लगा लें।";
-        }
-        return "Attention please, abnormal standby drain of " + dropPct + " percent detected. Please check your phone.";
+        return Prefs.isHindi(c)
+                ? ("कृपया ध्यान दें, स्क्रीन बंद होने पर बैटरी अचानक " + dropPct + " प्रतिशत घट गई है। कृपया फोन की जाँच करें या चार्ज पर लगा लें।")
+                : ("Attention please, abnormal standby drain of " + dropPct + " percent detected.");
     }
 
     public static String alarmSpokenText(Context c, String type, int value) {
         if (Prefs.isHindi(c)) {
             switch (type) {
-                case "full":
-                    return "कृपया ध्यान दें, बैटरी पूरी हो गई है, सुरक्षित रहने के लिए चार्जर हटा लें।";
-                case "over":
-                    return "कृपया ध्यान दें, बैटरी " + value + " प्रतिशत से ज़्यादा ओवरचार्ज हो रही है, कृपया चार्जर हटा लें।";
-                case "temp":
-                    return "आपका ध्यान चाहते हैं, बैटरी गर्म हो रही है, कृपया जाँच लें।";
-                case "theft":
-                    return "सावधान! आपका चार्जर हटा दिया गया है। कृपया तुरंत जाँच करें।";
-                case "motion":
-                    return "सावधान! किसी ने आपका फोन हिलाया है। कृपया तुरंत जाँच करें।";
-                case "night_limit":
-                    return "कृपया ध्यान दें, स्मार्ट नाइट चार्जिंग सीमा " + value + " प्रतिशत तक पहुँच गई है। कृपया चार्जर बंद कर दें।";
-                case "milestone":
-                    return "बैटरी आपके कस्टम स्तर, " + value + " प्रतिशत तक पहुँच गई है।";
-                case "low":
-                    return lowBatteryText(c, value);
-                case "test":
-                    return "नमस्ते, यह चार्ज अलार्म का सम्मानजनक वॉयस टेस्ट है। अभी बैटरी " + value + " प्रतिशत है।";
-                default:
-                    return "बैटरी आपके निर्धारित स्तर, " + value + " प्रतिशत तक पहुँच गई है। कृपया चार्ज बंद कर दें।";
+                case "full": return "कृपया ध्यान दें, बैटरी पूरी हो गई है, सुरक्षित रहने के लिए चार्जर हटा लें।";
+                case "over": return "कृपया ध्यान दें, बैटरी " + value + " प्रतिशत से ज़्यादा ओवरचार्ज हो रही है, कृपया चार्जर हटा लें।";
+                case "temp": return "आपका ध्यान चाहते हैं, बैटरी गर्म हो रही है, कृपया जाँच लें।";
+                case "theft": return "सावधान! आपका चार्जर हटा दिया गया है। कृपया तुरंत जाँच करें।";
+                case "motion": return "सावधान! किसी ने आपका फोन हिलाया है। कृपया तुरंत जाँच करें।";
+                case "night_limit": return "कृपया ध्यान दें, स्मार्ट नाइट चार्जिंग सीमा " + value + " प्रतिशत तक पहुँच गई है। कृपया चार्ज बंद कर दें।";
+                case "milestone": return "बैटरी आपके कस्टम स्तर, " + value + " प्रतिशत तक पहुँच गई है।";
+                case "low": return lowBatteryText(c, value);
+                case "test": return testVoiceSample(c);
+                default: return "बैटरी आपके निर्धारित स्तर, " + value + " प्रतिशत तक पहुँच गई है। कृपया चार्ज बंद कर दें।";
             }
         }
         switch (type) {
-            case "full": return "Attention please, your battery is completely full. Please unplug the charger to stay safe.";
+            case "full": return "Attention please, your battery is full. Please unplug the charger to stay safe.";
             case "temp": return "Attention please, your battery is getting warm. Please check your phone.";
             case "theft": return "Alert! Your charger has been unplugged.";
             case "motion": return "Alert! Someone moved your phone while charging.";
             case "low": return lowBatteryText(c, value);
-            default: return "Your battery has reached your target level of " + value + " percent. Please turn off charging.";
+            default: return "Battery reached your target level of " + value + " percent. Please turn off charging.";
         }
     }
 }

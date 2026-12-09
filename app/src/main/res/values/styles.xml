@@ -1,14 +1,23 @@
 <resources>
-    <style name="AppTheme" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">#38BDF8</item>
-        <item name="colorOnPrimary">#061523</item>
-        <item name="colorSecondary">#10B981</item>
-        <item name="colorOnSecondary">#042016</item>
-        <item name="colorSurface">#131C31</item>
-        <item name="colorOnSurface">#F8FAFC</item>
+    <style name="Theme.ChargeAlarm.Dark" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#7DD3FC</item>
+        <item name="colorOnPrimary">#003547</item>
+        <item name="colorPrimaryContainer">#004D66</item>
+        <item name="colorOnPrimaryContainer">#C4E7FF</item>
+        <item name="colorSecondary">#6EE7B7</item>
+        <item name="colorOnSecondary">#003826</item>
         <item name="android:colorBackground">#0B1120</item>
-        <item name="android:statusBarColor">#0B1120</item>
-        <item name="android:navigationBarColor">#0B1120</item>
-        <item name="android:windowLightStatusBar">false</item>
     </style>
+
+    <style name="Theme.ChargeAlarm.Light" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">#0284C7</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#E0F2FE</item>
+        <item name="colorOnPrimaryContainer">#075985</item>
+        <item name="colorSecondary">#059669</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="android:colorBackground">#F8FAFC</item>
+    </style>
+
+    <style name="AppTheme" parent="Theme.ChargeAlarm.Dark" />
 </resources>

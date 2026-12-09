@@ -17,6 +17,10 @@ public class Prefs {
     public static final String VIBRATION_PATTERN = "vibration_pattern";
     public static final String FULL_CHARGE_ALARM = "full_charge_alarm";
     public static final String OVERCHARGE_REMINDER = "overcharge_reminder";
+    public static final String REPEAT_REMINDER_ENABLED = "repeat_reminder_enabled";
+    public static final String REPEAT_INTERVAL_MIN = "repeat_interval_min";
+    public static final String OVERRIDE_SILENT_MODE = "override_silent_mode";
+    public static final String COOLDOWN_ALERT_ENABLED = "cooldown_alert_enabled";
     public static final String SLOW_CHARGER_ALERT = "slow_charger_alert";
     public static final String CUSTOM_ALERTS_ENABLED = "custom_alerts_enabled";
     public static final String CUSTOM_ALERTS = "custom_alerts";
@@ -47,11 +51,16 @@ public class Prefs {
     public static final String QUIET_END_HOUR = "quiet_end_hour";
     public static final String VOICE_ANNOUNCE_ENABLED = "voice_announce_enabled";
     public static final String PLUG_VOICE_ENABLED = "plug_voice_enabled";
+    public static final String TTS_VOICE_NAME = "tts_voice_name";
+    public static final String TTS_SPEED_PCT = "tts_speed_pct";
+    public static final String TTS_PITCH_PCT = "tts_pitch_pct";
+    public static final String FORCE_SPEAKER_ENABLED = "force_speaker_enabled";
     public static final String ALARM_RINGTONE_URI = "alarm_ringtone_uri";
     public static final String AUTO_OPEN_ON_PLUG = "auto_open_on_plug";
     public static final String AUTO_CLOSE_ON_UNPLUG = "auto_close_on_unplug";
     public static final String APP_LANG = "app_lang";
     public static final String DARK_MODE = "dark_mode";
+    public static final String DYNAMIC_COLOR_ENABLED = "dynamic_color_enabled";
     public static final String SERVICE_RUNNING = "service_running";
 
     public static final String ACTION_CLOSE_APP = "com.chargealarm.app.ACTION_CLOSE_APP";
@@ -69,6 +78,10 @@ public class Prefs {
         if (!p.contains(VIBRATION_PATTERN)) e.putInt(VIBRATION_PATTERN, 0);
         if (!p.contains(FULL_CHARGE_ALARM)) e.putBoolean(FULL_CHARGE_ALARM, true);
         if (!p.contains(OVERCHARGE_REMINDER)) e.putBoolean(OVERCHARGE_REMINDER, true);
+        if (!p.contains(REPEAT_REMINDER_ENABLED)) e.putBoolean(REPEAT_REMINDER_ENABLED, true);
+        if (!p.contains(REPEAT_INTERVAL_MIN)) e.putInt(REPEAT_INTERVAL_MIN, 3);
+        if (!p.contains(OVERRIDE_SILENT_MODE)) e.putBoolean(OVERRIDE_SILENT_MODE, true);
+        if (!p.contains(COOLDOWN_ALERT_ENABLED)) e.putBoolean(COOLDOWN_ALERT_ENABLED, true);
         if (!p.contains(SLOW_CHARGER_ALERT)) e.putBoolean(SLOW_CHARGER_ALERT, true);
         if (!p.contains(CUSTOM_ALERTS_ENABLED)) e.putBoolean(CUSTOM_ALERTS_ENABLED, true);
         if (!p.contains(CUSTOM_ALERTS)) e.putString(CUSTOM_ALERTS, "50,90");
@@ -96,11 +109,16 @@ public class Prefs {
         if (!p.contains(QUIET_END_HOUR)) e.putInt(QUIET_END_HOUR, 7);
         if (!p.contains(VOICE_ANNOUNCE_ENABLED)) e.putBoolean(VOICE_ANNOUNCE_ENABLED, true);
         if (!p.contains(PLUG_VOICE_ENABLED)) e.putBoolean(PLUG_VOICE_ENABLED, true);
+        if (!p.contains(TTS_VOICE_NAME)) e.putString(TTS_VOICE_NAME, "");
+        if (!p.contains(TTS_SPEED_PCT)) e.putInt(TTS_SPEED_PCT, 100);
+        if (!p.contains(TTS_PITCH_PCT)) e.putInt(TTS_PITCH_PCT, 100);
+        if (!p.contains(FORCE_SPEAKER_ENABLED)) e.putBoolean(FORCE_SPEAKER_ENABLED, true);
         if (!p.contains(ALARM_RINGTONE_URI)) e.putString(ALARM_RINGTONE_URI, "");
         if (!p.contains(AUTO_OPEN_ON_PLUG)) e.putBoolean(AUTO_OPEN_ON_PLUG, true);
         if (!p.contains(AUTO_CLOSE_ON_UNPLUG)) e.putBoolean(AUTO_CLOSE_ON_UNPLUG, true);
         if (!p.contains(APP_LANG)) e.putString(APP_LANG, "hi");
         if (!p.contains(DARK_MODE)) e.putBoolean(DARK_MODE, true);
+        if (!p.contains(DYNAMIC_COLOR_ENABLED)) e.putBoolean(DYNAMIC_COLOR_ENABLED, true);
         e.apply();
     }
 
@@ -126,9 +144,7 @@ public class Prefs {
 
     public static int effectiveTargetPercent(Context c) {
         SharedPreferences p = get(c);
-        if (isInScheduleWindow(c)) {
-            return p.getInt(SCHED_TARGET_PERCENT, 80);
-        }
+        if (isInScheduleWindow(c)) return p.getInt(SCHED_TARGET_PERCENT, 80);
         return p.getInt(TARGET_PERCENT, 80);
     }
 
