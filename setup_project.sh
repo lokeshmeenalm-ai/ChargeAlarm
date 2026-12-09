@@ -63,9 +63,8 @@ patch_file("app/src/main/java/com/chargealarm/app/Prefs.java", [
 pr_p = pathlib.Path("app/src/main/java/com/chargealarm/app/PowerReceiver.java")
 pr_txt = pr_p.read_text(encoding="utf-8")
 pr_txt, n_pr = re.subn(
-    r'if\s*\(\s*Prefs\.get\(context\)\.getBoolean\(Prefs\.ANTITHEFT_ENABLED,\s*false\)\s*\)',
-    'if (Prefs.get(context).getBoolean(Prefs.ANTITHEFT_ENABLED, false)\n'
-    '                    && (!Prefs.get(context).getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true) || Prefs.isDeviceLocked(context)))',
+    r'getBoolean\(Prefs\.ANTITHEFT_ENABLED,\s*false\)',
+    'getBoolean(Prefs.ANTITHEFT_ENABLED, false) && (!Prefs.get(context).getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true) || Prefs.isDeviceLocked(context))',
     pr_txt,
     count=1
 )
