@@ -491,18 +491,12 @@ new_pill_block = """        if (devModePill) {
         }"""
 ma_txt = ma_txt[:old_pill_block.start()] + new_pill_block + ma_txt[old_pill_block.end():]
 
-old_sb_block = """        // Live Fast Charging Detection Banner (Visible when charging)
-        speedBanner = new TextView(this);
-        speedBanner.setTextSize(12);
-        speedBanner.setTypeface(Typeface.DEFAULT_BOLD);
-        speedBanner.setGravity(Gravity.CENTER);
-        speedBanner.setPadding(dp(12), dp(8), dp(12), dp(8));
-        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        sblp.bottomMargin = dp(8);
-        speedBanner.setLayoutParams(sblp);
-        speedBanner.setVisibility(View.GONE);
-        col.addView(speedBanner);"""
+m_sb = re.search(
+    r'        // Live Fast Charging Detection Banner[^\n]*\n\s*speedBanner = new TextView\(this\);.*?\n\s*col\.addView\(speedBanner\);',
+    ma_txt,
+    re.S
+)
+assert m_sb is not None, "speedBanner block not found"
 
 new_sb_block = """        // Compact Fast Charging Side Indicator (positioned inside gaugeWrap corner)
         speedBanner = new TextView(this);
@@ -512,8 +506,7 @@ new_sb_block = """        // Compact Fast Charging Side Indicator (positioned in
         speedBanner.setPadding(dp(8), dp(3), dp(8), dp(3));
         speedBanner.setVisibility(View.GONE);"""
 
-assert old_sb_block in ma_txt, "old_sb_block not found"
-ma_txt = ma_txt.replace(old_sb_block, new_sb_block, 1)
+ma_txt = ma_txt[:m_sb.start()] + new_sb_block + ma_txt[m_sb.end():]
 
 ma_txt = ma_txt.replace(
     "        gaugeWrap.addView(gaugeView,",
