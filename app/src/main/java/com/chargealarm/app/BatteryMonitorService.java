@@ -16,6 +16,7 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
 
@@ -39,6 +40,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private boolean registered = false;
     private boolean monitoringActive = false;
     private boolean theftFired = false;
+    private PowerManager.WakeLock motionWakeLock;
     private boolean sensorRegistered = false;
     private boolean targetFired, fullFired, overFired, tempFired, slowFired, motionFired, nightFired;
     private boolean sessionSaved = false;
@@ -133,12 +135,14 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         if (wantMotion && !sensorRegistered) {
             Sensor accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
             if (accel != null) {
-                sensorManager.registerListener(this, accel, SensorManager.SENSOR_DELAY_NORMAL);
+                sensorManager.registerListener(this, accel, SensorManager.SENSOR_DELAY_UI);
                 sensorRegistered = true;
+                acquireMotionWakeLock();
             }
         } else if (!wantMotion && sensorRegistered) {
             sensorManager.unregisterListener(this);
             sensorRegistered = false;
+            releaseMotionWakeLock();
         }
     }
 
@@ -184,8 +188,32 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         return f;
     }
 
+    private void acquireMotionWakeLock() {
+        try {
+            if (motionWakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    motionWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ChargeAlarm:MotionGuardWL");
+                    motionWakeLock.setReferenceCounted(false);
+                }
+            }
+            if (motionWakeLock != null && !motionWakeLock.isHeld()) {
+                motionWakeLock.acquire(8L * 3_600_000L);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void releaseMotionWakeLock() {
+        try {
+            if (motionWakeLock != null && motionWakeLock.isHeld()) {
+                motionWakeLock.release();
+            }
+        } catch (Exception ignored) {}
+    }
+
     private void stopMonitoring() {
         monitoringActive = false;
+        releaseMotionWakeLock();
         if (!BatteryInfo.read(this).charging) ChargerTriggerJobService.schedule(this);
         saveHistoryOnce();
         prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
@@ -203,6 +231,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
     @Override
     public void onDestroy() {
+        releaseMotionWakeLock();
         saveHistoryOnce();
         prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
         if (registered) {
@@ -309,7 +338,14 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             for (int lvl : Prefs.getCustomAlertLevels(this)) {
                 if (lvl != target && lvl > sessionStartPct && b.percent >= lvl && !firedMilestones.contains(lvl)) {
                     firedMilestones.add(lvl);
-                    fireAlarm(lvl, "milestone");
+                    int customMode = prefs.getInt(Prefs.CUSTOM_ALERT_MODE, 0);
+                    if (customMode == 2) {
+                        if (!Prefs.isQuietNow(this)) {
+                            VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.alarmSpokenText(this, "milestone", lvl));
+                        }
+                    } else {
+                        fireAlarm(lvl, "milestone");
+                    }
                 }
             }
         }

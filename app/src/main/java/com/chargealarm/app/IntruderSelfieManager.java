@@ -15,6 +15,14 @@ import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.Image;
 import android.media.ImageReader;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.media.MediaScannerConnection;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import java.io.OutputStream;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Size;
@@ -210,6 +218,7 @@ public final class IntruderSelfieManager {
             try (FileOutputStream fos = new FileOutputStream(outFile)) {
                 fos.write(jpegBytes);
             }
+            saveToGallery(ctx, jpegBytes, ts);
 
             SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
             JSONArray oldArr = new JSONArray(sp.getString(KEY_ENTRIES, "[]"));
@@ -300,4 +309,37 @@ public final class IntruderSelfieManager {
             return null;
         }
     }
+
+    private static void saveToGallery(Context ctx, byte[] jpegBytes, long ts) {
+        String fileName = "ChargeAlarm_Intruder_" + ts + ".jpg";
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/ChargeAlarm");
+                values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                ContentResolver resolver = ctx.getContentResolver();
+                Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri != null) {
+                    try (OutputStream os = resolver.openOutputStream(uri)) {
+                        if (os != null) os.write(jpegBytes);
+                    }
+                    values.clear();
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0);
+                    resolver.update(uri, values, null, null);
+                }
+            } else {
+                File pubDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "ChargeAlarm");
+                if (!pubDir.exists()) pubDir.mkdirs();
+                File pubFile = new File(pubDir, fileName);
+                try (FileOutputStream fos = new FileOutputStream(pubFile)) {
+                    fos.write(jpegBytes);
+                }
+                MediaScannerConnection.scanFile(ctx, new String[]{pubFile.getAbsolutePath()}, new String[]{"image/jpeg"}, null);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
 }

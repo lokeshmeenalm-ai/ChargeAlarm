@@ -32,6 +32,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -179,6 +183,27 @@ public class AlarmActivity extends AppCompatActivity {
         root.addView(msg);
 
         if (pinLocked) {
+            boolean useDeviceLock = Prefs.get(this).getBoolean(Prefs.USE_DEVICE_LOCK, true);
+            int authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG
+                    | BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+            boolean canUseDeviceLock = useDeviceLock && BiometricManager.from(this)
+                    .canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS;
+            if (canUseDeviceLock) {
+                MaterialButton bioBtn = new MaterialButton(this);
+                bioBtn.setText(hi ? "🔓 फोन लॉक से अनलॉक करें (फिंगरप्रिंट / फेस / PIN)"
+                        : "🔓 Unlock with Phone Lock (Fingerprint / Face / PIN)");
+                bioBtn.setTextSize(15);
+                bioBtn.setCornerRadius(dp(28));
+                bioBtn.setBackgroundTintList(ColorStateList.valueOf(0xFF10B981));
+                bioBtn.setTextColor(0xFFFFFFFF);
+                bioBtn.setPadding(dp(14), dp(14), dp(14), dp(14));
+                bioBtn.setOnClickListener(v -> launchDeviceUnlock(hi, authenticators));
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                blp.bottomMargin = dp(14);
+                root.addView(bioBtn, blp);
+            }
             EditText pinInput = new EditText(this);
             pinInput.setHint(hi ? "सुरक्षा PIN दर्ज करें" : "Enter Security PIN");
             pinInput.setHintTextColor(0xFF94A3B8);
@@ -248,7 +273,42 @@ public class AlarmActivity extends AppCompatActivity {
         setContentView(root);
     }
 
+    private void launchDeviceUnlock(boolean hi, int authenticators) {
+        try {
+            BiometricPrompt prompt = new BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                            stopAll();
+                            if (!BatteryInfo.read(AlarmActivity.this).charging) {
+                                stopService(new Intent(AlarmActivity.this, BatteryMonitorService.class));
+                            }
+                            finish();
+                        }
+                        @Override
+                        public void onAuthenticationFailed() {
+                            IntruderSelfieManager.captureSilently(AlarmActivity.this,
+                                    "गलत बायोमेट्रिक / लॉक प्रयास", "Failed device unlock attempt");
+                        }
+                        @Override
+                        public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                            Toast.makeText(AlarmActivity.this, errString, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+            BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(hi ? "चार्ज अलार्म अनलॉक करें" : "Unlock ChargeAlarm")
+                    .setSubtitle(hi ? "अलार्म बंद करने के लिए फोन का फिंगरप्रिंट, फेस, पैटर्न या PIN उपयोग करें"
+                            : "Use your phone fingerprint, face, pattern, or PIN to stop alarm")
+                    .setAllowedAuthenticators(authenticators)
+                    .build();
+            prompt.authenticate(info);
+        } catch (Exception e) {
+            Toast.makeText(this, hi ? "डिवाइस लॉक उपलब्ध नहीं है, बैकअप PIN डालें" : "Device lock unavailable, use backup PIN", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void startVoiceAnnouncement() {
+        if ("milestone".equals(type) && Prefs.get(this).getInt(Prefs.CUSTOM_ALERT_MODE, 0) == 1) return;
         if (!Prefs.get(this).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS && tts != null) {

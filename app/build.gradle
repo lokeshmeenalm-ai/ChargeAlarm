@@ -10,8 +10,8 @@ android {
         applicationId 'com.chargealarm.app'
         minSdk 23
         targetSdk 35
-        versionCode 12
-        versionName '8.4'
+        versionCode 13
+        versionName '8.5'
     }
 
     signingConfigs {
@@ -44,4 +44,5 @@ dependencies {
     implementation 'androidx.core:core:1.15.0'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.biometric:biometric:1.1.0'
 }

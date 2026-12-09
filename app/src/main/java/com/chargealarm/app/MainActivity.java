@@ -89,6 +89,8 @@ public class MainActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable statsTicker;
     private boolean closeReceiverRegistered = false;
+    private int currentTabId = R.id.nav_monitor;
+    private TextView customAlertModeLabel;
 
     private final BroadcastReceiver closeAppReceiver = new BroadcastReceiver() {
         @Override
@@ -110,7 +112,16 @@ public class MainActivity extends AppCompatActivity {
             });
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("active_tab_id", currentTabId);
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (savedInstanceState != null) {
+            currentTabId = savedInstanceState.getInt("active_tab_id", R.id.nav_monitor);
+        }
         Prefs.ensureDefaults(this);
         prefs = Prefs.get(this);
         isDark = Prefs.isDark(this);
@@ -215,7 +226,7 @@ public class MainActivity extends AppCompatActivity {
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
-        appSub.setText(tr("ज़ीरो-रैम • Material You v8.4", "Zero-RAM • Material You v7.0"));
+        appSub.setText(tr("ज़ीरो-रैम • Material You v8.5", "Zero-RAM • Material You v7.0"));
         appSub.setTextSize(11.5f);
         appSub.setTextColor(textSub);
         titleCol.addView(appSub);
@@ -295,6 +306,7 @@ public class MainActivity extends AppCompatActivity {
 
         nav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
+            currentTabId = id;
             View next = tabMonitor;
             if (id == R.id.nav_alarms) next = tabAlarms;
             else if (id == R.id.nav_safety) next = tabSafety;
@@ -318,6 +330,9 @@ public class MainActivity extends AppCompatActivity {
         });
         shell.addView(nav, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        if (currentTabId != R.id.nav_monitor) {
+            nav.setSelectedItemId(currentTabId);
+        }
 
         ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
             Insets sb = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -529,6 +544,15 @@ public class MainActivity extends AppCompatActivity {
         MaterialButton addCustomBtn = makePillOutlinedButton(tr("+ नया कस्टम % जोड़ें", "+ Add Custom % Level"));
         addCustomBtn.setOnClickListener(v -> showAddCustomAlertDialog());
         customCard.addView(addCustomBtn);
+        customAlertModeLabel = new TextView(this);
+        customAlertModeLabel.setTextSize(12.5f);
+        customAlertModeLabel.setTextColor(accentPrimary);
+        customAlertModeLabel.setPadding(0, dp(10), 0, dp(4));
+        updateCustomAlertModeLabel();
+        customCard.addView(customAlertModeLabel);
+        MaterialButton customModeBtn = makePillOutlinedButton(tr("अलर्ट प्रकार चुनें (साउंड / वॉइस / दोनों)", "Choose Alert Type (Sound / Voice / Both)"));
+        customModeBtn.setOnClickListener(v -> showCustomAlertModeDialog());
+        customCard.addView(customModeBtn);
 
         // Voice, Vibration & Timers Card
         LinearLayout expCard = addCard(col, dp(18), dp(16), dp(16));
@@ -617,6 +641,11 @@ public class MainActivity extends AppCompatActivity {
         addSwitchRow(safeCard, tr("एंटी-थेफ्ट चार्जर गार्ड (PIN लॉक)", "Anti-Theft Unplug Guard (PIN)"),
                 tr("चार्जर निकलते ही PIN-लॉक अलार्म बजे", "Rings with PIN lock on unplug"), Prefs.ANTITHEFT_ENABLED, null);
 
+        addSwitchRow(safeCard,
+                tr("फोन का मुख्य लॉक इस्तेमाल करें", "Use Phone Lock (Fingerprint / Face / PIN)"),
+                tr("एंटी-थेफ्ट और मोशन अलार्म बंद करने के लिए फिंगरप्रिंट, फेस, पैटर्न या फोन PIN उपयोग करें",
+                   "Unlock Anti-Theft & Motion alarm using fingerprint, face, pattern, or device PIN"),
+                Prefs.USE_DEVICE_LOCK, null);
         MaterialButton pinBtn = makePillOutlinedButton(tr("सुरक्षा PIN बदलें (डिफ़ॉल्ट: 1234)", "Change Security PIN (Default: 1234)"));
         pinBtn.setOnClickListener(v -> showPinDialog());
         safeCard.addView(pinBtn);
@@ -1383,6 +1412,34 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void updateCustomAlertModeLabel() {
+        if (customAlertModeLabel == null) return;
+        int m = prefs.getInt(Prefs.CUSTOM_ALERT_MODE, 0);
+        String modeText = m == 1
+                ? tr("केवल अलार्म साउंड", "Alarm Sound Only")
+                : (m == 2 ? tr("केवल वॉइस अनाउंसमेंट", "Voice Announcement Only")
+                : tr("दोनों (अलार्म + वॉइस)", "Both (Alarm + Voice)"));
+        customAlertModeLabel.setText(tr("चुना गया अलर्ट प्रकार: ", "Selected Alert Type: ") + modeText);
+    }
+
+    private void showCustomAlertModeDialog() {
+        String[] opts = new String[]{
+                tr("दोनों (अलार्म + वॉइस)", "Both (Alarm + Voice)"),
+                tr("केवल अलार्म साउंड", "Alarm Sound Only"),
+                tr("केवल वॉइस अनाउंसमेंट", "Voice Announcement Only")
+        };
+        int cur = prefs.getInt(Prefs.CUSTOM_ALERT_MODE, 0);
+        new AlertDialog.Builder(this)
+                .setTitle(tr("कस्टम प्रतिशत अलर्ट प्रकार", "Custom % Alert Type"))
+                .setSingleChoiceItems(opts, cur, (d, which) -> {
+                    prefs.edit().putInt(Prefs.CUSTOM_ALERT_MODE, which).apply();
+                    updateCustomAlertModeLabel();
+                    d.dismiss();
+                })
+                .setNegativeButton(tr("रद्द करें", "Cancel"), null)
+                .show();
+    }
+
     private void renderIntruderLogs() {
         if (intruderLogContainer == null || intruderCountPill == null) return;
         try {
@@ -1392,8 +1449,8 @@ public class MainActivity extends AppCompatActivity {
         String permNote = !enabled
                 ? tr("स्थिति: बंद • चालू करने पर छेड़छाड़ की फोटो लोकल सेव होंगी", "Status: OFF • Enable to capture local tamper photos")
                 : (hasPerm
-                    ? tr("🔒 100% लोकल व सुरक्षित (ऑनलाइन अपलोड नहीं) • कुल फोटो: " + entries.size(),
-                         "🔒 100% Local & Private (never uploaded) • Saved: " + entries.size())
+                    ? tr("🔒 100% लोकल • गैलरी: Pictures/ChargeAlarm • कुल फोटो: " + entries.size(),
+                         "🔒 100% Local • Gallery: Pictures/ChargeAlarm • Saved: " + entries.size())
                     : tr("⚠️ कैमरा अनुमति आवश्यक है — टॉगल दोबारा ऑन करें", "⚠️ Camera permission required — re-enable toggle"));
         intruderCountPill.setText(permNote);
         intruderCountPill.setTextColor(enabled && !hasPerm ? ACCENT_AMBER : textPrimary);
@@ -1454,7 +1511,7 @@ public class MainActivity extends AppCompatActivity {
         box.addView(full, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(320)));
         TextView meta = new TextView(this);
         meta.setText((isHi ? e.reasonHi : e.reasonEn) + "\n" + e.formattedTime()
-                + "\n" + tr("केवल इस फोन पर लोकल सेव्ड", "Stored strictly locally on this device"));
+                + "\n" + tr("📁 गैलरी में सेव्ड: Pictures/ChargeAlarm (केवल इस फोन पर लोकल)", "📁 Saved in Gallery: Pictures/ChargeAlarm (Local only)"));
         meta.setTextSize(12.5f); meta.setPadding(0, dp(10), 0, 0);
         box.addView(meta);
         new AlertDialog.Builder(this)
