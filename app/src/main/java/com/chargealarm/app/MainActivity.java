@@ -215,7 +215,7 @@ public class MainActivity extends AppCompatActivity {
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
-        appSub.setText(tr("ज़ीरो-रैम • Material You v8.2", "Zero-RAM • Material You v7.0"));
+        appSub.setText(tr("ज़ीरो-रैम • Material You v8.3", "Zero-RAM • Material You v7.0"));
         appSub.setTextSize(11.5f);
         appSub.setTextColor(textSub);
         titleCol.addView(appSub);
@@ -603,8 +603,6 @@ public class MainActivity extends AppCompatActivity {
         schedSummaryText.setTextColor(accentPrimary);
         schedSummaryText.setPadding(0, dp(4), 0, dp(4));
         updateScheduleSummary();
-        renderIntruderLogs();
-        renderHistory();
         schedCard.addView(schedSummaryText);
 
         MaterialButton editSchedBtn = makePillOutlinedButton(tr("📅 शेड्यूल समय और % बदलें", "📅 Edit Schedule Hours & Target"));
@@ -1342,6 +1340,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void renderHistory() {
+        if (kpiSessions == null || kpiGain == null || kpiAvgTime == null || historyContainer == null) return;
         ChargeHistoryStore store = new ChargeHistoryStore(this);
         kpiSessions.setText(String.valueOf(store.count()));
         kpiGain.setText("+" + store.averageGain() + "%");
@@ -1566,6 +1565,8 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         updatePermissionButtons();
         updateScheduleSummary();
+        renderIntruderLogs();
+        renderHistory();
         statsTicker = new Runnable() {
             @Override public void run() {
                 refreshStats();
