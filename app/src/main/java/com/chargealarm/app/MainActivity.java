@@ -276,7 +276,7 @@ public class MainActivity extends AppCompatActivity {
         TextView appSub = new TextView(this);
         boolean devMode = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
         appSub.setText(devMode
-                ? tr("ज़ीरो-रैम • Material You v12.0", "Zero-RAM • Material You v9.0")
+                ? tr("ज़ीरो-रैम • Material You v13.0", "Zero-RAM • Material You v9.0")
                 : tr("स्मार्ट बैटरी सुरक्षा", "Smart Battery Protection"));
         appSub.setTextSize(11.5f);
         appSub.setTextColor(textSub);
@@ -409,7 +409,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout col = new LinearLayout(this);
         col.setClipToPadding(false);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(2), dp(16), dp(10));
+        col.setPadding(dp(10), dp(4), dp(10), dp(6));
         col.setGravity(Gravity.CENTER_HORIZONTAL);
 
         speedBanner = new TextView(this);
@@ -425,9 +425,9 @@ public class MainActivity extends AppCompatActivity {
         monitorProfileBar = new LinearLayout(this);
         monitorProfileBar.setOrientation(LinearLayout.HORIZONTAL);
         monitorProfileBar.setGravity(Gravity.CENTER_VERTICAL);
-        monitorProfileBar.setPadding(dp(4), dp(2), dp(4), dp(6));
-        monitorAvatarView = createCircularAvatarView(dp(32));
-        LinearLayout.LayoutParams maLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        monitorProfileBar.setPadding(dp(2), dp(0), dp(2), dp(3));
+        monitorAvatarView = createCircularAvatarView(dp(26));
+        LinearLayout.LayoutParams maLp = new LinearLayout.LayoutParams(dp(26), dp(26));
         maLp.rightMargin = dp(10);
         monitorProfileBar.addView(monitorAvatarView, maLp);
         monitorGreetingBanner = new TextView(this);
@@ -439,30 +439,30 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout gaugeWrap = new LinearLayout(this);
         gaugeWrap.setGravity(Gravity.CENTER);
-        gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, DeviceCompat.isLowSpecDevice(this) ? dp(156) : dp(182)));
+        gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, DeviceCompat.isLowSpecDevice(this) ? dp(126) : dp(142)));
         gaugeView = new BatteryGaugeView(this);
         gaugeView.setThemeColors(isDark, accentPrimary, textPrimary, textSub, bgTile);
         gaugeWrap.addView(gaugeView);
         col.addView(gaugeWrap);
 
         // Dual ETA Row (Target % ETA + 100% Full Charge ETA)
-        LinearLayout dashCard = addCard(col, dp(14), dp(10), dp(8));
+        LinearLayout dashCard = addCard(col, dp(10), dp(6), dp(5));
         TextView dashTitle = new TextView(this);
         dashTitle.setText(tr("एक्टिव स्टेटस डैशबोर्ड", "Active Status Dashboard"));
-        dashTitle.setTextSize(13f);
+        dashTitle.setTextSize(12f);
         dashTitle.setTypeface(Typeface.DEFAULT_BOLD);
         dashTitle.setTextColor(accentPrimary);
         dashCard.addView(dashTitle);
         activeDashSafety = new TextView(this);
-        activeDashSafety.setTextSize(11.5f); activeDashSafety.setTextColor(textPrimary);
-        activeDashSafety.setPadding(0, dp(4), 0, dp(1));
+        activeDashSafety.setTextSize(10.5f); activeDashSafety.setTextColor(textPrimary);
+        activeDashSafety.setPadding(0, dp(2), 0, 0);
         dashCard.addView(activeDashSafety);
         activeDashAlarms = new TextView(this);
-        activeDashAlarms.setTextSize(11.5f); activeDashAlarms.setTextColor(textPrimary);
-        activeDashAlarms.setPadding(0, dp(1), 0, dp(1));
+        activeDashAlarms.setTextSize(10.5f); activeDashAlarms.setTextColor(textPrimary);
+        activeDashAlarms.setPadding(0, dp(1), 0, 0);
         dashCard.addView(activeDashAlarms);
         activeDashVoice = new TextView(this);
-        activeDashVoice.setTextSize(11.5f); activeDashVoice.setTextColor(textSub);
+        activeDashVoice.setTextSize(10.5f); activeDashVoice.setTextColor(textSub);
         activeDashVoice.setPadding(0, dp(1), 0, 0);
         dashCard.addView(activeDashVoice);
 
@@ -1543,9 +1543,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private LinearLayout addCard(LinearLayout parent, int padH, int padV, int bottomMargin) {
-        padH = Math.min(padH, dp(14));
-        padV = Math.min(padV, dp(11));
-        bottomMargin = Math.min(bottomMargin, dp(8));
+        padH = Math.min(padH, dp(12));
+        padV = Math.min(padV, dp(8));
+        bottomMargin = Math.min(bottomMargin, dp(6));
         MaterialCardView card = new MaterialCardView(this);
         card.setCardBackgroundColor(bgCard);
         card.setStrokeColor(strokeClr);
@@ -1571,14 +1571,14 @@ public class MainActivity extends AppCompatActivity {
         headerRow.setTag("CARD_HEADER");
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(0, dp(1), 0, dp(2));
+        headerRow.setPadding(0, dp(1), 0, dp(1));
 
         LinearLayout textCol = new LinearLayout(this);
         textCol.setOrientation(LinearLayout.VERTICAL);
 
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextSize(14.5f);
+        t.setTextSize(13.5f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(textPrimary);
         textCol.addView(t);
@@ -1586,7 +1586,7 @@ public class MainActivity extends AppCompatActivity {
         if (sub != null && !sub.isEmpty()) {
             TextView s = new TextView(this);
             s.setText(sub);
-            s.setTextSize(11.5f);
+            s.setTextSize(10.5f);
             s.setTextColor(textSub);
             s.setPadding(0, dp(1), 0, 0);
             textCol.addView(s);
@@ -1596,11 +1596,11 @@ public class MainActivity extends AppCompatActivity {
 
         TextView arrow = new TextView(this);
         arrow.setTag("CARD_ARROW");
-        arrow.setText("▾");
-        arrow.setTextSize(18f);
+        arrow.setText("▲");
+        arrow.setTextSize(13f);
         arrow.setTypeface(Typeface.DEFAULT_BOLD);
         arrow.setTextColor(accentPrimary);
-        arrow.setPadding(dp(10), 0, dp(2), 0);
+        arrow.setPadding(dp(10), dp(2), dp(2), dp(2));
         arrow.setVisibility(View.GONE);
         headerRow.addView(arrow);
 
@@ -1876,17 +1876,39 @@ public class MainActivity extends AppCompatActivity {
         parent.addView(slider);
     }
 
+    private LinearLayout findCollapsibleInner(View child) {
+        if (child instanceof LinearLayout) {
+            LinearLayout ll = (LinearLayout) child;
+            if (ll.getChildCount() >= 2 && ll.getChildAt(0) != null
+                    && "CARD_HEADER".equals(ll.getChildAt(0).getTag())) {
+                return ll;
+            }
+        }
+        if (child instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) child;
+            for (int k = 0; k < vg.getChildCount(); k++) {
+                View sub = vg.getChildAt(k);
+                if (sub instanceof LinearLayout) {
+                    LinearLayout ll = (LinearLayout) sub;
+                    if (ll.getChildCount() >= 2 && ll.getChildAt(0) != null
+                            && "CARD_HEADER".equals(ll.getChildAt(0).getTag())) {
+                        return ll;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
     private void applyCollapsibleLayout(LinearLayout container, int defaultExpandedCount) {
         if (container == null) return;
         int collapsibleIdx = 0;
         for (int i = 0; i < container.getChildCount(); i++) {
             View child = container.getChildAt(i);
-            if (!(child instanceof LinearLayout)) continue;
-            LinearLayout card = (LinearLayout) child;
-            if (card.getChildCount() < 2) continue;
-            View first = card.getChildAt(0);
-            if (first == null || !"CARD_HEADER".equals(first.getTag())) continue;
+            LinearLayout card = findCollapsibleInner(child);
+            if (card == null) continue;
 
+            View first = card.getChildAt(0);
             View arrowView = first.findViewWithTag("CARD_ARROW");
             LinearLayout bodyBox = new LinearLayout(this);
             bodyBox.setOrientation(LinearLayout.VERTICAL);
@@ -1915,14 +1937,20 @@ public class MainActivity extends AppCompatActivity {
 
             if (arrowView instanceof TextView) {
                 arrowView.setVisibility(View.VISIBLE);
-                ((TextView) arrowView).setText(expanded ? "▾" : "▸");
+                ((TextView) arrowView).setText(expanded ? "▲" : "▼");
             }
             first.setClickable(true);
+            first.setFocusable(true);
             first.setOnClickListener(v -> {
+                try {
+                    if (!DeviceCompat.isLowSpecDevice(this)) {
+                        android.transition.TransitionManager.beginDelayedTransition(container);
+                    }
+                } catch (Exception ignored) {}
                 boolean nowOpen = bodyBox.getVisibility() != View.VISIBLE;
                 bodyBox.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
                 if (arrowView instanceof TextView) {
-                    ((TextView) arrowView).setText(nowOpen ? "▾" : "▸");
+                    ((TextView) arrowView).setText(nowOpen ? "▲" : "▼");
                 }
             });
         }
