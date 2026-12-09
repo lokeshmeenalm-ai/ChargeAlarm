@@ -42,6 +42,9 @@ public class Prefs {
     public static final String MOTION_ALARM_ENABLED = "motion_alarm_enabled";
     public static final String SMART_NIGHT_LIMIT = "smart_night_limit";
     public static final String ANTITHEFT_PIN = "antitheft_pin";
+    public static final String INTRUDER_SELFIE_ENABLED = "intruder_selfie_enabled";
+    public static final String LAST_UNPLUG_PCT = "last_unplug_pct";
+    public static final String LAST_UNPLUG_TIME = "last_unplug_time";
     public static final String RISING_VOLUME = "rising_volume";
     public static final String FLASHLIGHT_ENABLED = "flashlight_enabled";
     public static final String AUTO_STOP_SECONDS = "auto_stop_seconds";
@@ -100,6 +103,7 @@ public class Prefs {
         if (!p.contains(MOTION_ALARM_ENABLED)) e.putBoolean(MOTION_ALARM_ENABLED, false);
         if (!p.contains(SMART_NIGHT_LIMIT)) e.putBoolean(SMART_NIGHT_LIMIT, false);
         if (!p.contains(ANTITHEFT_PIN)) e.putString(ANTITHEFT_PIN, "1234");
+        if (!p.contains(INTRUDER_SELFIE_ENABLED)) e.putBoolean(INTRUDER_SELFIE_ENABLED, false);
         if (!p.contains(RISING_VOLUME)) e.putBoolean(RISING_VOLUME, true);
         if (!p.contains(FLASHLIGHT_ENABLED)) e.putBoolean(FLASHLIGHT_ENABLED, false);
         if (!p.contains(AUTO_STOP_SECONDS)) e.putInt(AUTO_STOP_SECONDS, 120);

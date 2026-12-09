@@ -16,6 +16,20 @@ public class PowerReceiver extends BroadcastReceiver {
         String action = intent.getAction();
 
         if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
+            long lastUnplugMs = Prefs.get(context).getLong(Prefs.LAST_UNPLUG_TIME, 0L);
+            int lastUnplugPct = Prefs.get(context).getInt(Prefs.LAST_UNPLUG_PCT, -1);
+            if (lastUnplugMs > 0L && lastUnplugPct >= 0) {
+                long nowMs = System.currentTimeMillis();
+                long durMs = nowMs - lastUnplugMs;
+                BatteryInfo nowBatt = BatteryInfo.read(context);
+                if (durMs >= 5L * 60_000L && durMs <= 14L * 86_400_000L && lastUnplugPct >= nowBatt.percent) {
+                    int drop = lastUnplugPct - nowBatt.percent;
+                    double hrs = durMs / 3_600_000.0;
+                    double rate = hrs > 0.0 ? (drop / hrs) : 0.0;
+                    new ChargeHistoryStore(context).addIdleDischarge(lastUnplugMs, nowMs, lastUnplugPct, nowBatt.percent, rate);
+                }
+                Prefs.get(context).edit().putLong(Prefs.LAST_UNPLUG_TIME, 0L).putInt(Prefs.LAST_UNPLUG_PCT, -1).apply();
+            }
             Prefs.get(context).edit()
                     .putBoolean(Prefs.LOW_BATTERY_ALERTED, false)
                     .putInt(Prefs.LAST_STANDBY_PCT, -1)
@@ -35,6 +49,8 @@ public class PowerReceiver extends BroadcastReceiver {
                 } catch (Exception ignored) {}
             }
         } else if (Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
+            BatteryInfo unplugBatt = BatteryInfo.read(context);
+            Prefs.get(context).edit().putInt(Prefs.LAST_UNPLUG_PCT, unplugBatt.percent).putLong(Prefs.LAST_UNPLUG_TIME, System.currentTimeMillis()).apply();
             boolean antitheft = Prefs.get(context).getBoolean(Prefs.ANTITHEFT_ENABLED, false);
             if (antitheft) {
                 Intent s = new Intent(context, BatteryMonitorService.class);

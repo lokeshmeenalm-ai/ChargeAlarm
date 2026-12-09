@@ -1,21 +1,44 @@
 plugins {
     id 'com.android.application'
 }
+
 android {
     namespace 'com.chargealarm.app'
     compileSdk 35
+
     defaultConfig {
         applicationId 'com.chargealarm.app'
         minSdk 23
         targetSdk 35
-        versionCode 7
-        versionName '7.0'
+        versionCode 8
+        versionName '8.0'
     }
+
+    signingConfigs {
+        persistent {
+            storeFile file('chargealarm-signing.jks')
+            storePassword 'ChargeAlarm2026!'
+            keyAlias 'chargealarm'
+            keyPassword 'ChargeAlarm2026!'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.persistent
+        }
+        release {
+            signingConfig signingConfigs.persistent
+            minifyEnabled false
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
 dependencies {
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.core:core:1.15.0'

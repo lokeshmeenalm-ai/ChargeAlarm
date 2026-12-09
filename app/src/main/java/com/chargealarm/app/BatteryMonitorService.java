@@ -75,6 +75,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         if (ACTION_THEFT.equals(action)) {
             BatteryInfo b = BatteryInfo.read(this);
             startForeground(N_MONITOR, monitorNotification(b));
+            IntruderSelfieManager.captureSilently(this, "चार्जर हटाया गया (एंटी-थेफ्ट)", "Charger unplugged (Anti-Theft)");
             fireAlarm(b.percent, "theft");
             return START_NOT_STICKY;
         }
@@ -143,6 +144,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         double delta = Math.abs(mag - SensorManager.GRAVITY_EARTH);
         if (delta > 2.8) {
             motionFired = true;
+            IntruderSelfieManager.captureSilently(this, "मोशन सेंसर ट्रिगर (फोन हिलाया गया)", "Motion sensor triggered");
             fireAlarm(BatteryInfo.read(this).percent, "motion");
         }
     }

@@ -8,6 +8,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.Ringtone;
@@ -26,6 +27,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -77,7 +79,9 @@ public class MainActivity extends AppCompatActivity {
     private Slider targetSlider;
     private ChipGroup customAlertsGroup;
     private MaterialButton overlayBtn, battOptBtn;
-    private LinearLayout historyContainer;
+    private LinearLayout historyContainer, intruderLogContainer, idleLogContainer;
+    private TextView intruderCountPill, idleLatestVal, idleAvgVal, idleVerdictPill, idleLiveText;
+    private TextView monthlySessionsVal, monthlyRangeVal, monthlyTempVal, monthlyPlugVal, monthlyInsightText;
 
     private View tabMonitor, tabAlarms, tabSafety, tabHistory, tabSettings;
     private TextToSpeech voiceQueryTts;
@@ -593,6 +597,8 @@ public class MainActivity extends AppCompatActivity {
         schedSummaryText.setTextColor(accentPrimary);
         schedSummaryText.setPadding(0, dp(4), 0, dp(4));
         updateScheduleSummary();
+        renderIntruderLogs();
+        renderHistory();
         schedCard.addView(schedSummaryText);
 
         MaterialButton editSchedBtn = makePillOutlinedButton(tr("📅 शेड्यूल समय और % बदलें", "📅 Edit Schedule Hours & Target"));
@@ -616,6 +622,56 @@ public class MainActivity extends AppCompatActivity {
         addSwitchRow(safeCard, tr("ओवरहीट चेतावनी", "Overheat Warning"),
                 tr("बैटरी ज़्यादा गरम होने पर अलार्म", "Alert when battery gets too hot"), Prefs.TEMP_WARNING_ENABLED, null);
         addSliderRow(safeCard, tr("तापमान सीमा", "Temp Limit"), Prefs.TEMP_WARNING_LEVEL, 35, 60, 1, "°C");
+
+        LinearLayout intruderCard = addCard(col, dp(18), dp(16), dp(14));
+        addCardHeader(intruderCard,
+                tr("📸 इंट्रूडर सेल्फी (छेड़छाड़ पर फोटो)", "📸 Intruder Selfie (Tamper Photo)"),
+                tr("गलत PIN, मोशन या एंटी-थेफ्ट ट्रिगर पर फ्रंट कैमरे से चुपचाप फोटो",
+                   "Silently captures front-camera photo on wrong PIN, motion, or anti-theft trigger"));
+        addSwitchRow(intruderCard,
+                tr("इंट्रूडर सेल्फी चालू करें", "Enable Intruder Selfie"),
+                tr("चार्जर गार्ड या मोशन अलार्म के दौरान छेड़छाड़ पर फोटो खींचें",
+                   "Take silent selfie on tamper or wrong PIN attempt"),
+                Prefs.INTRUDER_SELFIE_ENABLED, () -> {
+                    if (prefs.getBoolean(Prefs.INTRUDER_SELFIE_ENABLED, false)
+                            && !IntruderSelfieManager.hasCameraPermission(this)) {
+                        ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, 102);
+                    }
+                    renderIntruderLogs();
+                });
+        intruderCountPill = new TextView(this);
+        intruderCountPill.setTextSize(12f);
+        intruderCountPill.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable ipBg = new GradientDrawable();
+        ipBg.setColor(0x1A6366F1);
+        ipBg.setCornerRadius(dp(14));
+        intruderCountPill.setBackground(ipBg);
+        LinearLayout.LayoutParams ipLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ipLp.topMargin = dp(4); ipLp.bottomMargin = dp(8);
+        intruderCard.addView(intruderCountPill, ipLp);
+        intruderLogContainer = new LinearLayout(this);
+        intruderLogContainer.setOrientation(LinearLayout.VERTICAL);
+        intruderCard.addView(intruderLogContainer);
+        LinearLayout intBtnRow = new LinearLayout(this);
+        intBtnRow.setOrientation(LinearLayout.HORIZONTAL);
+        MaterialButton refIntBtn = makePillOutlinedButton(tr("रीफ्रेश लॉग", "Refresh Log"));
+        refIntBtn.setOnClickListener(v -> renderIntruderLogs());
+        LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        b1Lp.rightMargin = dp(6);
+        intBtnRow.addView(refIntBtn, b1Lp);
+        MaterialButton clrIntBtn = makePillOutlinedButton(tr("सभी फोटो मिटाएं", "Clear Photos"));
+        clrIntBtn.setTextColor(ACCENT_RED);
+        clrIntBtn.setOnClickListener(v -> {
+            IntruderSelfieManager.clearAll(this);
+            renderIntruderLogs();
+            Toast.makeText(this, tr("सभी इंट्रूडर फोटो मिटा दी गईं", "All intruder photos cleared"), Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        b2Lp.leftMargin = dp(6);
+        intBtnRow.addView(clrIntBtn, b2Lp);
+        intruderCard.addView(intBtnRow);
+        renderIntruderLogs();
 
         LinearLayout capCard = addCard(col, dp(18), dp(16), dp(12));
         addCardHeader(capCard, tr("बैटरी डायग्नोस्टिक्स", "Battery Diagnostics"),
@@ -658,6 +714,68 @@ public class MainActivity extends AppCompatActivity {
         healthChartView = new HealthChartView(this);
         healthChartView.setDarkTheme(isDark);
         chartCard.addView(healthChartView);
+
+        LinearLayout idleCard = addCard(col, dp(18), dp(16), dp(14));
+        addCardHeader(idleCard,
+                tr("🔋 आइडल डिस्चार्ज रेट (ज़ीरो-रैम)", "🔋 Idle Discharge Rate (Zero-RAM)"),
+                tr("बिना बैकग्राउंड सर्विस के अनप्लग → प्लग-इन अंतर से बैटरी खपत की सटीक गणना",
+                   "Calculated strictly from unplug → plug-in timestamps with 0 background RAM"));
+        LinearLayout idleKpiRow = new LinearLayout(this);
+        idleKpiRow.setOrientation(LinearLayout.HORIZONTAL);
+        idleLatestVal = new TextView(this);
+        idleAvgVal = new TextView(this);
+        idleKpiRow.addView(makeKpi(tr("ताज़ा रेट", "LATEST RATE"), idleLatestVal, dp(4), 0));
+        idleKpiRow.addView(makeKpi(tr("30-दिन औसत", "30D AVG RATE"), idleAvgVal, 0, dp(4)));
+        idleCard.addView(idleKpiRow);
+        idleVerdictPill = new TextView(this);
+        idleVerdictPill.setTextSize(12.5f);
+        idleVerdictPill.setTypeface(Typeface.DEFAULT_BOLD);
+        idleVerdictPill.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable ivBg = new GradientDrawable();
+        ivBg.setColor(0x1A10B981);
+        ivBg.setCornerRadius(dp(14));
+        idleVerdictPill.setBackground(ivBg);
+        LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ivLp.topMargin = dp(8); ivLp.bottomMargin = dp(6);
+        idleCard.addView(idleVerdictPill, ivLp);
+        idleLiveText = new TextView(this);
+        idleLiveText.setTextSize(12f);
+        idleLiveText.setTextColor(textSub);
+        idleLiveText.setPadding(dp(2), dp(2), dp(2), dp(6));
+        idleCard.addView(idleLiveText);
+        idleLogContainer = new LinearLayout(this);
+        idleLogContainer.setOrientation(LinearLayout.VERTICAL);
+        idleCard.addView(idleLogContainer);
+
+        LinearLayout monthlyCard = addCard(col, dp(18), dp(16), dp(14));
+        addCardHeader(monthlyCard,
+                tr("📊 मासिक चार्जिंग विश्लेषण (पिछले 30 दिन)", "📊 Monthly Charging Analysis (Last 30 Days)"),
+                tr("आपकी मासिक चार्जिंग आदतों, तापमान और चार्जर टाइप का सारांश",
+                   "Summary of your 30-day charging habits, thermal trend & charger mix"));
+        LinearLayout mRow1 = new LinearLayout(this);
+        mRow1.setOrientation(LinearLayout.HORIZONTAL);
+        monthlySessionsVal = new TextView(this);
+        monthlyRangeVal = new TextView(this);
+        mRow1.addView(makeKpi(tr("मासिक सेशन", "30D SESSIONS"), monthlySessionsVal, dp(4), 0));
+        mRow1.addView(makeKpi(tr("औसत रेंज", "AVG RANGE"), monthlyRangeVal, 0, dp(4)));
+        LinearLayout.LayoutParams mr1Lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mr1Lp.bottomMargin = dp(8);
+        monthlyCard.addView(mRow1, mr1Lp);
+        LinearLayout mRow2 = new LinearLayout(this);
+        mRow2.setOrientation(LinearLayout.HORIZONTAL);
+        monthlyTempVal = new TextView(this);
+        monthlyPlugVal = new TextView(this);
+        mRow2.addView(makeKpi(tr("औसत पीक ताप", "AVG PEAK TEMP"), monthlyTempVal, dp(4), 0));
+        mRow2.addView(makeKpi(tr("AC / USB अनुपात", "AC / USB MIX"), monthlyPlugVal, 0, dp(4)));
+        monthlyCard.addView(mRow2);
+        monthlyInsightText = new TextView(this);
+        monthlyInsightText.setTextSize(12.5f);
+        monthlyInsightText.setTextColor(textPrimary);
+        monthlyInsightText.setLineSpacing(dp(3), 1f);
+        monthlyInsightText.setPadding(dp(2), dp(10), dp(2), dp(2));
+        monthlyCard.addView(monthlyInsightText);
 
         LinearLayout adviceCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(adviceCard, tr("💡 स्मार्ट सुझाव पैनल", "💡 Smart Suggestions"),
@@ -1227,6 +1345,7 @@ public class MainActivity extends AppCompatActivity {
         if (adviceText != null) {
             adviceText.setText(store.generateSmartAdvice(this));
         }
+        renderIdleAndMonthlyAnalytics(store);
 
         historyContainer.removeAllViews();
         List<String> items = store.formatted();
@@ -1254,6 +1373,179 @@ public class MainActivity extends AppCompatActivity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = dp(6);
             historyContainer.addView(row, lp);
+        }
+    }
+
+    private void renderIntruderLogs() {
+        if (intruderLogContainer == null || intruderCountPill == null) return;
+        boolean enabled = prefs.getBoolean(Prefs.INTRUDER_SELFIE_ENABLED, false);
+        boolean hasPerm = IntruderSelfieManager.hasCameraPermission(this);
+        List<IntruderSelfieManager.Entry> entries = IntruderSelfieManager.getEntries(this);
+        String permNote = !enabled
+                ? tr("स्थिति: बंद • चालू करने पर छेड़छाड़ की फोटो लोकल सेव होंगी", "Status: OFF • Enable to capture local tamper photos")
+                : (hasPerm
+                    ? tr("🔒 100% लोकल व सुरक्षित (ऑनलाइन अपलोड नहीं) • कुल फोटो: " + entries.size(),
+                         "🔒 100% Local & Private (never uploaded) • Saved: " + entries.size())
+                    : tr("⚠️ कैमरा अनुमति आवश्यक है — टॉगल दोबारा ऑन करें", "⚠️ Camera permission required — re-enable toggle"));
+        intruderCountPill.setText(permNote);
+        intruderCountPill.setTextColor(enabled && !hasPerm ? ACCENT_AMBER : textPrimary);
+        intruderLogContainer.removeAllViews();
+        if (entries.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(tr("अभी तक कोई छेड़छाड़ फोटो दर्ज नहीं हुई है।", "No intruder photos logged yet."));
+            empty.setTextSize(12.5f); empty.setTextColor(textSub);
+            empty.setPadding(dp(2), dp(4), dp(2), dp(10));
+            intruderLogContainer.addView(empty);
+            return;
+        }
+        for (int i = 0; i < Math.min(entries.size(), 10); i++) {
+            final IntruderSelfieManager.Entry e = entries.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(8), dp(12), dp(8));
+            GradientDrawable rBg = new GradientDrawable();
+            rBg.setColor(bgTile); rBg.setCornerRadius(dp(16));
+            row.setBackground(rBg);
+            ImageView thumb = new ImageView(this);
+            thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            Bitmap bm = IntruderSelfieManager.loadScaledBitmap(e.filePath, 140);
+            if (bm != null) thumb.setImageBitmap(bm);
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(dp(48), dp(48));
+            tLp.rightMargin = dp(12);
+            row.addView(thumb, tLp);
+            LinearLayout info = new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            TextView rTv = new TextView(this);
+            rTv.setText(isHi ? e.reasonHi : e.reasonEn);
+            rTv.setTextSize(13f); rTv.setTypeface(Typeface.DEFAULT_BOLD); rTv.setTextColor(textPrimary);
+            info.addView(rTv);
+            TextView tTv = new TextView(this);
+            tTv.setText(e.formattedTime());
+            tTv.setTextSize(11.5f); tTv.setTextColor(textSub);
+            info.addView(tTv);
+            row.addView(info, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            row.setOnClickListener(v -> showIntruderPhotoDialog(e));
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = dp(8);
+            intruderLogContainer.addView(row, rowLp);
+        }
+    }
+
+    private void showIntruderPhotoDialog(IntruderSelfieManager.Entry e) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(12), dp(16), dp(8));
+        ImageView full = new ImageView(this);
+        full.setAdjustViewBounds(true);
+        full.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap bm = IntruderSelfieManager.loadScaledBitmap(e.filePath, 900);
+        if (bm != null) full.setImageBitmap(bm);
+        box.addView(full, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(320)));
+        TextView meta = new TextView(this);
+        meta.setText((isHi ? e.reasonHi : e.reasonEn) + "\n" + e.formattedTime()
+                + "\n" + tr("केवल इस फोन पर लोकल सेव्ड", "Stored strictly locally on this device"));
+        meta.setTextSize(12.5f); meta.setPadding(0, dp(10), 0, 0);
+        box.addView(meta);
+        new AlertDialog.Builder(this)
+                .setTitle(tr("इंट्रूडर फोटो लॉग", "Intruder Photo Log"))
+                .setView(box)
+                .setPositiveButton(tr("बंद करें", "Close"), null)
+                .show();
+    }
+
+    private void renderIdleAndMonthlyAnalytics(ChargeHistoryStore store) {
+        ChargeHistoryStore.MonthlySummary ms = store.getMonthlySummary();
+        if (idleLatestVal != null) {
+            idleLatestVal.setText(ms.latestIdleRate >= 0 ? String.format(Locale.US, "%.2f%%/h", ms.latestIdleRate) : "--");
+            idleAvgVal.setText(ms.avgIdleRate >= 0 ? String.format(Locale.US, "%.2f%%/h", ms.avgIdleRate) : "--");
+            if (ms.avgIdleRate < 0) {
+                idleVerdictPill.setText(tr("स्थिति: पहला अनप्लग → प्लग-इन चक्र पूरा होते ही आइडल रेट दिखेगा",
+                        "Status: Waiting for next unplug → plug-in cycle"));
+                idleVerdictPill.setTextColor(textSub);
+            } else if (ms.avgIdleRate <= 1.5) {
+                idleVerdictPill.setText(tr("उत्कृष्ट स्टैंडबाय स्वास्थ्य (न्यूनतम: " + String.format(Locale.US, "%.2f", ms.bestIdleRate) + "%/घंटा)",
+                        "Excellent Standby Health (Best: " + String.format(Locale.US, "%.2f", ms.bestIdleRate) + "%/hr)"));
+                idleVerdictPill.setTextColor(ACCENT_GREEN);
+            } else if (ms.avgIdleRate <= 3.5) {
+                idleVerdictPill.setText(tr("सामान्य आइडल खपत (रेंज: " + String.format(Locale.US, "%.1f–%.1f", ms.bestIdleRate, ms.worstIdleRate) + "%/घंटा)",
+                        "Normal Idle Drain (Range: " + String.format(Locale.US, "%.1f–%.1f", ms.bestIdleRate, ms.worstIdleRate) + "%/hr)"));
+                idleVerdictPill.setTextColor(ACCENT_AMBER);
+            } else {
+                idleVerdictPill.setText(tr("अधिक आइडल डिस्चार्ज — बैकग्राउंड ऐप्स व नेटवर्क जांचें",
+                        "High Idle Drain — Check background apps & signal"));
+                idleVerdictPill.setTextColor(ACCENT_RED);
+            }
+            BatteryInfo cur = BatteryInfo.read(this);
+            long lastUnplugMs = prefs.getLong(Prefs.LAST_UNPLUG_TIME, 0L);
+            int lastUnplugPct = prefs.getInt(Prefs.LAST_UNPLUG_PCT, -1);
+            if (!cur.charging && lastUnplugMs > 0L && lastUnplugPct >= 0) {
+                long durMin = Math.max(1L, (System.currentTimeMillis() - lastUnplugMs) / 60000L);
+                int drop = Math.max(0, lastUnplugPct - cur.percent);
+                double rate = durMin >= 5 ? (drop / (durMin / 60.0)) : 0.0;
+                idleLiveText.setText(tr(
+                        "वर्तमान अनप्लग सेशन (" + durMin + " मिनट): " + lastUnplugPct + "% → " + cur.percent + "% (-" + drop + "% • " + String.format(Locale.US, "%.2f%%/घंटा", rate) + ")",
+                        "Current unplugged session (" + durMin + "m): " + lastUnplugPct + "% → " + cur.percent + "% (-" + drop + "% • " + String.format(Locale.US, "%.2f%%/hr", rate) + ")"));
+                idleLiveText.setVisibility(View.VISIBLE);
+            } else {
+                idleLiveText.setVisibility(View.GONE);
+            }
+            idleLogContainer.removeAllViews();
+            List<String> idleItems = store.formattedIdleRecords(this);
+            if (idleItems.isEmpty()) {
+                TextView empty = new TextView(this);
+                empty.setText(tr("कोई आइडल डिस्चार्ज रिकॉर्ड अभी नहीं है। चार्जर हटाने और अगली बार लगाने पर अपने आप दर्ज होगा।",
+                        "No idle discharge logs yet. Recorded automatically on next unplug → plug-in."));
+                empty.setTextSize(12f); empty.setTextColor(textSub);
+                idleLogContainer.addView(empty);
+            } else {
+                for (String it : idleItems) {
+                    TextView row = new TextView(this);
+                    row.setText(it); row.setTextSize(12f); row.setTextColor(textPrimary);
+                    row.setPadding(dp(12), dp(9), dp(12), dp(9));
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setColor(bgTile); bg.setCornerRadius(dp(14));
+                    row.setBackground(bg);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    lp.bottomMargin = dp(6);
+                    idleLogContainer.addView(row, lp);
+                }
+            }
+        }
+        if (monthlySessionsVal != null) {
+            monthlySessionsVal.setText(ms.sessionCount + " (" + ms.avgDurationMin + "m)");
+            monthlyRangeVal.setText(ms.sessionCount > 0 ? (ms.avgStartPct + "%→" + ms.avgEndPct + "%") : "--");
+            monthlyTempVal.setText(ms.sessionCount > 0 ? (ms.avgPeakTempC + "°C") : "--");
+            monthlyPlugVal.setText(ms.acFastCount + " / " + ms.usbCount);
+            if (ms.sessionCount == 0) {
+                monthlyInsightText.setText(tr(
+                        "पिछले 30 दिनों का मासिक विश्लेषण तैयार होने के लिए कम से कम एक चार्जिंग सेशन पूरा करें।",
+                        "Complete at least one charging session to unlock 30-day monthly habit insights."));
+            } else {
+                String heatNote = ms.overheatCount > 0
+                        ? tr(" • ⚠️ " + ms.overheatCount + " बार ओवरहीट", " • ⚠️ " + ms.overheatCount + " overheat events")
+                        : tr(" • तापमान सुरक्षित रहा", " • Thermal health stayed safe");
+                monthlyInsightText.setText(tr(
+                        "मासिक औसत गेन +" + ms.avgGainPct + "% प्रति सेशन रहा (" + ms.sessionCount + " सेशन, " + ms.idleCount + " आइडल चक्र)" + heatNote + "।",
+                        "Monthly average gain was +" + ms.avgGainPct + "% per session (" + ms.sessionCount + " sessions, " + ms.idleCount + " idle cycles)" + heatNote + "."));
+            }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 102) {
+            boolean granted = grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (!granted) {
+                prefs.edit().putBoolean(Prefs.INTRUDER_SELFIE_ENABLED, false).apply();
+                Toast.makeText(this, tr("इंट्रूडर सेल्फी के लिए कैमरा अनुमति आवश्यक है", "Camera permission is required for Intruder Selfie"), Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, tr("इंट्रूडर सेल्फी सक्रिय हो गई है", "Intruder Selfie activated"), Toast.LENGTH_SHORT).show();
+            }
+            renderIntruderLogs();
         }
     }
 

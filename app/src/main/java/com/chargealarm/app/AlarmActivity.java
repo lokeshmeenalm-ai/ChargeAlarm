@@ -212,6 +212,7 @@ public class AlarmActivity extends AppCompatActivity {
                     }
                     finish();
                 } else {
+                IntruderSelfieManager.captureSilently(this, "गलत PIN प्रयास", "Wrong PIN attempt");
                     Toast.makeText(this, hi ? "गलत PIN! फिर से प्रयास करें" : "Wrong PIN! Try again", Toast.LENGTH_SHORT).show();
                 }
             });

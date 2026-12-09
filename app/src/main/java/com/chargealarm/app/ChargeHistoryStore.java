@@ -204,4 +204,100 @@ public class ChargeHistoryStore {
         } catch (Exception ignored) {}
         return list;
     }
+
+    private static final String KEY_IDLE = "idle_records";
+
+    public static final class MonthlySummary {
+        public int sessionCount, avgStartPct, avgEndPct, avgGainPct, avgDurationMin, avgPeakTempC, overheatCount, acFastCount, usbCount, idleCount;
+        public double latestIdleRate = -1.0, avgIdleRate = -1.0, bestIdleRate = -1.0, worstIdleRate = -1.0;
+    }
+
+    public void addIdleDischarge(long startMs, long endMs, int startPct, int endPct, double ratePerHour) {
+        try {
+            JSONArray oldArr = new JSONArray(prefs.getString(KEY_IDLE, "[]"));
+            JSONArray newArr = new JSONArray();
+            JSONObject obj = new JSONObject();
+            obj.put("start", startMs);
+            obj.put("end", endMs);
+            obj.put("sp", startPct);
+            obj.put("ep", endPct);
+            obj.put("drop", Math.max(0, startPct - endPct));
+            obj.put("rate", Math.round(ratePerHour * 100.0) / 100.0);
+            newArr.put(obj);
+            for (int i = 0; i < oldArr.length() && newArr.length() < 60; i++) newArr.put(oldArr.getJSONObject(i));
+            prefs.edit().putString(KEY_IDLE, newArr.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public MonthlySummary getMonthlySummary() {
+        MonthlySummary ms = new MonthlySummary();
+        long cutoff = System.currentTimeMillis() - 30L * 86_400_000L;
+        try {
+            JSONArray arr = new JSONArray(prefs.getString("sessions", "[]"));
+            long sumStart = 0, sumEnd = 0, sumGain = 0, sumMin = 0, sumTemp = 0;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                long end = o.optLong("end", 0L);
+                if (end < cutoff) continue;
+                ms.sessionCount++;
+                int sp = o.optInt("sp", 0), ep = o.optInt("ep", 0), pt = o.optInt("pt", 0);
+                long durMin = Math.max(1L, (end - o.optLong("start", end)) / 60000L);
+                sumStart += sp; sumEnd += ep; sumGain += Math.max(0, ep - sp); sumMin += durMin; sumTemp += pt;
+                if (pt >= 43) ms.overheatCount++;
+                if ("USB".equalsIgnoreCase(o.optString("pl", "AC"))) ms.usbCount++; else ms.acFastCount++;
+            }
+            if (ms.sessionCount > 0) {
+                ms.avgStartPct = (int) (sumStart / ms.sessionCount);
+                ms.avgEndPct = (int) (sumEnd / ms.sessionCount);
+                ms.avgGainPct = (int) (sumGain / ms.sessionCount);
+                ms.avgDurationMin = (int) (sumMin / ms.sessionCount);
+                ms.avgPeakTempC = (int) (sumTemp / ms.sessionCount);
+            }
+        } catch (Exception ignored) {}
+        try {
+            JSONArray iArr = new JSONArray(prefs.getString(KEY_IDLE, "[]"));
+            double sumRate = 0.0, best = Double.MAX_VALUE, worst = -1.0;
+            for (int i = 0; i < iArr.length(); i++) {
+                JSONObject o = iArr.optJSONObject(i);
+                if (o == null) continue;
+                long end = o.optLong("end", 0L);
+                if (end < cutoff) continue;
+                double r = o.optDouble("rate", 0.0);
+                if (ms.idleCount == 0) ms.latestIdleRate = r;
+                ms.idleCount++; sumRate += r;
+                if (r < best) best = r;
+                if (r > worst) worst = r;
+            }
+            if (ms.idleCount > 0) {
+                ms.avgIdleRate = sumRate / ms.idleCount;
+                ms.bestIdleRate = best;
+                ms.worstIdleRate = worst;
+            }
+        } catch (Exception ignored) {}
+        return ms;
+    }
+
+    public List<String> formattedIdleRecords(Context c) {
+        List<String> out = new ArrayList<>();
+        boolean hi = Prefs.isHindi(c);
+        SimpleDateFormat fmt = new SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault());
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_IDLE, "[]"));
+            for (int i = 0; i < Math.min(arr.length(), 8); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                long st = o.optLong("start", 0L), en = o.optLong("end", 0L);
+                int sp = o.optInt("sp", 0), ep = o.optInt("ep", 0), drop = o.optInt("drop", Math.max(0, sp - ep));
+                double rate = o.optDouble("rate", 0.0);
+                long mins = Math.max(1L, (en - st) / 60000L);
+                String dur = mins >= 60 ? String.format(Locale.US, "%dh %dm", mins / 60, mins % 60) : (mins + "m");
+                out.add(fmt.format(new Date(en)) + "\n" + sp + "% → " + ep + "% (-" + drop + "% • " + dur
+                        + (hi ? " अनप्लग • " + String.format(Locale.US, "%.2f%%/घंटा", rate)
+                              : " unplugged • " + String.format(Locale.US, "%.2f%%/hr", rate)) + ")");
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
 }
