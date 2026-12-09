@@ -327,7 +327,7 @@ patch_file("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", [
         '        cancelGraceCountdown();\n        stopServiceAlarmPlayback();\n        releaseMotionWakeLock();\n        saveHistoryOnce();'
     ),
     (
-        '    private String titleFor(Context c, String type, int value) {',
+        '    private Notification monitorNotification(BatteryInfo b) {',
         '    private void startServiceAlarmPlayback(String type, int value, boolean quiet) {\n'
         '        stopServiceAlarmPlayback();\n'
         '        if (quiet) return;\n'
@@ -432,7 +432,7 @@ patch_file("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", [
         '        try { if (svcAudioManager != null && svcFocusRequest != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { svcAudioManager.abandonAudioFocusRequest(svcFocusRequest); } } catch (Exception ignored) {}\n'
         '        try { if (svcAlarmWakeLock != null && svcAlarmWakeLock.isHeld()) svcAlarmWakeLock.release(); } catch (Exception ignored) {}\n'
         '    }\n\n'
-        '    private String titleFor(Context c, String type, int value) {'
+        '    private Notification monitorNotification(BatteryInfo b) {'
     )
 ])
 
