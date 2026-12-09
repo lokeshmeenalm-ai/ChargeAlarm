@@ -113,14 +113,25 @@ vg_p.write_text(vg_txt, encoding="utf-8")
 
 va_p = pathlib.Path("app/src/main/java/com/chargealarm/app/VoiceAnnouncer.java")
 va_txt = va_p.read_text(encoding="utf-8")
+m_va_ctx = re.search(r'final\s+Context\s+(\w+)\s*=', va_txt)
+va_ctx_var = m_va_ctx.group(1) if m_va_ctx else "app"
+if not m_va_ctx:
+    m_va_ctx2 = re.search(r'public static void speak(?:Now|Once)?\(\s*Context\s+(\w+)', va_txt)
+    if m_va_ctx2:
+        va_ctx_var = m_va_ctx2.group(1)
+
 va_txt = va_txt.replace(
     'putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)',
-    'putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(appCtx))'
+    f'putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat({va_ctx_var}))'
+)
+va_txt = va_txt.replace(
+    'putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1f)',
+    f'putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat({va_ctx_var}))'
 )
 if 'KEY_PARAM_VOLUME' not in va_txt and '.speak(' in va_txt:
     va_txt = re.sub(
         r'(\w+)\.speak\(([^,]+),\s*TextToSpeech\.QUEUE_FLUSH,\s*null,\s*([^)]+)\)',
-        r'{ android.os.Bundle _vb = new android.os.Bundle(); _vb.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(appCtx)); \1.speak(\2, TextToSpeech.QUEUE_FLUSH, _vb, \3); }',
+        rf'{{ android.os.Bundle _vb = new android.os.Bundle(); _vb.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat({va_ctx_var})); \1.speak(\2, TextToSpeech.QUEUE_FLUSH, _vb, \3); }}',
         va_txt
     )
 va_p.write_text(va_txt, encoding="utf-8")
@@ -144,7 +155,7 @@ ma_txt = ma_txt.replace(
     'putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(MainActivity.this))'
 )
 ma_txt = re.sub(
-    r'(\b(?:tts|testTts|voiceQueryTts)\.speak\()([^,]+),\s*(TextToSpeech\.QUEUE_FLUSH),\s*null,\s*([^)]+)\)',
+    r'(\b\w*[Tt]ts\w*\.speak\()([^,]+),\s*(TextToSpeech\.QUEUE_FLUSH),\s*null,\s*([^)]+)\)',
     r'\1\2, \3, makeVoiceVolumeBundle(), \4)',
     ma_txt
 )
@@ -163,12 +174,16 @@ alarm_vol_code = (
 ma_txt = ma_txt[:m_rising.start()] + alarm_vol_code + ma_txt[m_rising.end():]
 
 bs_idx = ma_txt.index("private View buildSettingsTab()")
-vp_pos = ma_txt.find("Prefs.VOICE_PITCH", bs_idx)
-assert vp_pos != -1, "Prefs.VOICE_PITCH not found in buildSettingsTab"
-m_vadd = re.search(r'(\w+)\.addView\([^;]+;\s*\n', ma_txt[vp_pos:vp_pos + 1200])
-assert m_vadd is not None, "Voice card addView after VOICE_PITCH not found"
+m_pitch = re.search(r'(?:Prefs\.[A-Z_]*PITCH\b|"पिच|"Pitch)', ma_txt[bs_idx:])
+assert m_pitch is not None, "Pitch anchor not found in buildSettingsTab"
+vp_pos = bs_idx + m_pitch.start()
+m_vadd = re.search(r'(\w+)\.addView\([^;]+;\s*\n', ma_txt[vp_pos:vp_pos + 1500])
+assert m_vadd is not None, "Voice card addView after Pitch not found"
 voice_card_var = m_vadd.group(1)
 ins_pos = vp_pos + m_vadd.end()
+m_vadd2 = re.search(rf'\b{re.escape(voice_card_var)}\.addView\([^;]+;\s*\n', ma_txt[ins_pos:ins_pos + 800])
+if m_vadd2 and ("Slider" in ma_txt[ins_pos:ins_pos + m_vadd2.end()] or "createSlider" in ma_txt[ins_pos:ins_pos + m_vadd2.end()]):
+    ins_pos = ins_pos + m_vadd2.end()
 tts_vol_code = (
     f'        addPercentSliderRow({voice_card_var}, tr("🔊 आवाज़ का वॉल्यूम (टीटीएस वॉल्यूम)", "🔊 Voice Volume (TTS Volume)"), Prefs.VOICE_VOLUME, 100);\n'
 )
