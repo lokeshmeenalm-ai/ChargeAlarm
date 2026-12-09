@@ -100,7 +100,7 @@ EOF_JOB
 
 # 2. Patch Manifest, Gradle, Receivers, Service, AlarmActivity, VoiceAnnouncer, MainActivity
 python3 - << 'EOF_PATCH'
-import pathlib
+import pathlib, re
 
 def patch_file(path_str, replacements):
     p = pathlib.Path(path_str)
@@ -149,72 +149,84 @@ patch_file("app/src/main/java/com/chargealarm/app/PowerReceiver.java", [
     )
 ])
 
-# 2e. BatteryMonitorService.java:
-#   - Track in-memory monitoringActive & theftFired (never silenced by stale Prefs.SERVICE_RUNNING)
-#   - Register ACTION_POWER_DISCONNECTED on dynamic receiver too
-#   - Strictly block ALL charge/full/target/night/overcharge/slow alerts when !b.charging
-#   - Re-arm ChargerTriggerJobService on stopMonitoring/onDestroy when unplugged
+
+# 2e. BatteryMonitorService.java
 bms_p = pathlib.Path("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java")
 bms_txt = bms_p.read_text(encoding="utf-8")
 
-patch_file("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", [
-    (
-        "private boolean registered = false;",
-        "private boolean registered = false;\n    private boolean monitoringActive = false;\n    private boolean theftFired = false;"
-    ),
-    (
-        "boolean alreadyRunning = prefs.getBoolean(Prefs.SERVICE_RUNNING, false);",
-        "boolean alreadyRunning = monitoringActive;\n        monitoringActive = true;\n        theftFired = false;"
-    ),
-    (
-        "new IntentFilter(Intent.ACTION_BATTERY_CHANGED),",
-        "buildMonitorFilter(),"
-    ),
-    (
-        "if (!b.charging && !prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {\n"
-        "            stopMonitoring();\n"
-        "            return;\n"
-        "        }",
-        "boolean unpluggedBroadcast = intent != null && Intent.ACTION_POWER_DISCONNECTED.equals(intent.getAction());\n"
-        "        if (unpluggedBroadcast || !b.charging) {\n"
-        "            long nowMs = System.currentTimeMillis();\n"
-        "            long prevUnplug = prefs.getLong(Prefs.LAST_UNPLUG_TIME, 0L);\n"
-        "            if (nowMs - prevUnplug > 3000L) {\n"
-        "                prefs.edit().putInt(Prefs.LAST_UNPLUG_PCT, b.percent).putLong(Prefs.LAST_UNPLUG_TIME, nowMs).apply();\n"
-        "            }\n"
-        "            ChargerTriggerJobService.schedule(this);\n"
-        "            if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {\n"
-        "                if (!theftFired) {\n"
-        "                    theftFired = true;\n"
-        "                    IntruderSelfieManager.captureSilently(this, \"चार्जर हटाया गया (एंटी-थेफ्ट)\", \"Charger unplugged (Anti-Theft)\");\n"
-        "                    fireAlarm(b.percent, \"theft\");\n"
-        "                }\n"
-        "                return;\n"
-        "            }\n"
-        "            if (prefs.getBoolean(Prefs.PLUG_VOICE_ENABLED, true) && !Prefs.isQuietNow(this)) {\n"
-        "                VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.disconnectedText(this));\n"
-        "            }\n"
-        "            if (prefs.getBoolean(Prefs.AUTO_CLOSE_ON_UNPLUG, true)) {\n"
-        "                Intent closeI = new Intent(Prefs.ACTION_CLOSE_APP);\n"
-        "                closeI.setPackage(getPackageName());\n"
-        "                sendBroadcast(closeI);\n"
-        "            }\n"
-        "            stopMonitoring();\n"
-        "            return;\n"
-        "        }"
-    ),
-    (
-        "private void stopMonitoring() {",
-        "private IntentFilter buildMonitorFilter() {\n"
-        "        IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);\n"
-        "        f.addAction(Intent.ACTION_POWER_DISCONNECTED);\n"
-        "        return f;\n"
-        "    }\n\n"
-        "    private void stopMonitoring() {\n"
-        "        monitoringActive = false;\n"
-        "        if (!BatteryInfo.read(this).charging) ChargerTriggerJobService.schedule(this);"
-    )
-])
+assert "private boolean registered = false;" in bms_txt, "registered field not found"
+bms_txt = bms_txt.replace(
+    "private boolean registered = false;",
+    "private boolean registered = false;\n    private boolean monitoringActive = false;\n    private boolean theftFired = false;",
+    1
+)
+
+bms_txt, n_ar = re.subn(
+    r'boolean\s+alreadyRunning\s*=\s*[^;]+;',
+    'boolean alreadyRunning = monitoringActive;\n        monitoringActive = true;\n        theftFired = false;',
+    bms_txt,
+    count=1
+)
+assert n_ar == 1, "alreadyRunning line not found in BatteryMonitorService.java"
+
+assert "new IntentFilter(Intent.ACTION_BATTERY_CHANGED)," in bms_txt, "IntentFilter anchor not found"
+bms_txt = bms_txt.replace(
+    "new IntentFilter(Intent.ACTION_BATTERY_CHANGED),",
+    "buildMonitorFilter(),",
+    1
+)
+
+unplug_replacement = (
+    'boolean unpluggedBroadcast = intent != null && Intent.ACTION_POWER_DISCONNECTED.equals(intent.getAction());\n'
+    '        if (unpluggedBroadcast || !b.charging) {\n'
+    '            long nowMs = System.currentTimeMillis();\n'
+    '            long prevUnplug = prefs.getLong(Prefs.LAST_UNPLUG_TIME, 0L);\n'
+    '            if (nowMs - prevUnplug > 3000L) {\n'
+    '                prefs.edit().putInt(Prefs.LAST_UNPLUG_PCT, b.percent).putLong(Prefs.LAST_UNPLUG_TIME, nowMs).apply();\n'
+    '            }\n'
+    '            ChargerTriggerJobService.schedule(this);\n'
+    '            if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {\n'
+    '                if (!theftFired) {\n'
+    '                    theftFired = true;\n'
+    '                    IntruderSelfieManager.captureSilently(this, "चार्जर हटाया गया (एंटी-थेफ्ट)", "Charger unplugged (Anti-Theft)");\n'
+    '                    fireAlarm(b.percent, "theft");\n'
+    '                }\n'
+    '                return;\n'
+    '            }\n'
+    '            if (prefs.getBoolean(Prefs.PLUG_VOICE_ENABLED, true) && !Prefs.isQuietNow(this)) {\n'
+    '                VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.disconnectedText(this));\n'
+    '            }\n'
+    '            if (prefs.getBoolean(Prefs.AUTO_CLOSE_ON_UNPLUG, true)) {\n'
+    '                Intent closeI = new Intent(Prefs.ACTION_CLOSE_APP);\n'
+    '                closeI.setPackage(getPackageName());\n'
+    '                sendBroadcast(closeI);\n'
+    '            }\n'
+    '            stopMonitoring();\n'
+    '            return;\n'
+    '        }'
+)
+bms_txt, n_unp = re.subn(
+    r'if\s*\(\s*!b\.charging[^)]*\)\s*\{\s*stopMonitoring\(\);\s*return;\s*\}',
+    lambda m: unplug_replacement,
+    bms_txt,
+    count=1
+)
+assert n_unp == 1, "unplug check in handle() not found"
+
+assert "private void stopMonitoring() {" in bms_txt, "stopMonitoring not found"
+bms_txt = bms_txt.replace(
+    "private void stopMonitoring() {",
+    "private IntentFilter buildMonitorFilter() {\n"
+    "        IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);\n"
+    "        f.addAction(Intent.ACTION_POWER_DISCONNECTED);\n"
+    "        return f;\n"
+    "    }\n\n"
+    "    private void stopMonitoring() {\n"
+    "        monitoringActive = false;\n"
+    "        if (!BatteryInfo.read(this).charging) ChargerTriggerJobService.schedule(this);",
+    1
+)
+bms_p.write_text(bms_txt, encoding="utf-8")
 
 # 2f. AlarmActivity.java: strict charging guard for charging-only alarm types
 alarm_p = pathlib.Path("app/src/main/java/com/chargealarm/app/AlarmActivity.java")
