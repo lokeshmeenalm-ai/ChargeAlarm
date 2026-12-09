@@ -1911,7 +1911,7 @@ public class MainActivity extends AppCompatActivity {
             profileSummaryLabel.setText(tr("नाम सेट नहीं है — व्यक्तिगत वॉइस अलर्ट के लिए नाम जोड़ें",
                     "No name set — add your name for personalized voice alerts"));
         } else {
-            profileSummaryLabel.setText(tr("सक्रिय संबोधन: "" + g + """, "Active greeting: "" + g + """));
+            profileSummaryLabel.setText(tr("सक्रिय संबोधन: " + g, "Active greeting: " + g));
         }
     }
 
