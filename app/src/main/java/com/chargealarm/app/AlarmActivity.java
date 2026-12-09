@@ -5,6 +5,7 @@ import android.animation.ValueAnimator;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.os.PowerManager;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
@@ -49,6 +50,7 @@ public class AlarmActivity extends AppCompatActivity {
     private Vibrator vibrator;
     private CameraManager cameraManager;
     private TextToSpeech tts;
+    private PowerManager.WakeLock alarmWakeLock;
     private String cameraId;
     private boolean torchOn;
     private float volume = 0.15f;
@@ -63,6 +65,18 @@ public class AlarmActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        }
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                alarmWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ChargeAlarm:AlarmActiveWL");
+                alarmWakeLock.setReferenceCounted(false);
+                alarmWakeLock.acquire(120_000L);
+            }
+        } catch (Exception ignored) {}
         Prefs.ensureDefaults(this);
         showOverLockScreen();
 
@@ -310,11 +324,32 @@ public class AlarmActivity extends AppCompatActivity {
     private void startVoiceAnnouncement() {
         if ("milestone".equals(type) && Prefs.get(this).getInt(Prefs.CUSTOM_ALERT_MODE, 0) == 1) return;
         if (!Prefs.get(this).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
-        tts = new TextToSpeech(this, status -> {
+        final boolean isSecurity = "theft".equals(type) || "motion".equals(type);
+        tts = new TextToSpeech(getApplicationContext(), status -> {
             if (status == TextToSpeech.SUCCESS && tts != null) {
                 VoiceAnnouncer.applySettings(this, tts);
-                tts.speak(VoiceAnnouncer.alarmSpokenText(this, type, value),
-                        TextToSpeech.QUEUE_FLUSH, null, "charge_alarm_tts");
+                try {
+                    tts.setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build());
+                } catch (Exception ignored) {}
+                final String msg = VoiceAnnouncer.alarmSpokenText(this, type, value);
+                final Bundle params = new Bundle();
+                params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM);
+                params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f);
+                tts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "charge_alarm_tts");
+                if (isSecurity) {
+                    Runnable repeatTts = new Runnable() {
+                        @Override public void run() {
+                            if (tts != null && !isFinishing() && !isDestroyed()) {
+                                tts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "charge_alarm_tts_rep");
+                                handler.postDelayed(this, 7000L);
+                            }
+                        }
+                    };
+                    handler.postDelayed(repeatTts, 7000L);
+                }
             }
         });
     }
@@ -411,6 +446,7 @@ public class AlarmActivity extends AppCompatActivity {
     }
 
     private void stopAll() {
+        try { if (alarmWakeLock != null && alarmWakeLock.isHeld()) alarmWakeLock.release(); } catch (Exception ignored) {}
         handler.removeCallbacksAndMessages(null);
         try { if (player != null) { player.stop(); player.release(); player = null; } } catch (Exception ignored) {}
         try { if (vibrator != null) vibrator.cancel(); } catch (Exception ignored) {}

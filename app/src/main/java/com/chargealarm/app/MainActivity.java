@@ -90,7 +90,7 @@ public class MainActivity extends AppCompatActivity {
     private Runnable statsTicker;
     private boolean closeReceiverRegistered = false;
     private int currentTabId = R.id.nav_monitor;
-    private TextView customAlertModeLabel;
+    private TextView customAlertModeLabel, motionSensLabel;
 
     private final BroadcastReceiver closeAppReceiver = new BroadcastReceiver() {
         @Override
@@ -226,7 +226,10 @@ public class MainActivity extends AppCompatActivity {
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
-        appSub.setText(tr("ज़ीरो-रैम • Material You v8.5", "Zero-RAM • Material You v7.0"));
+        boolean devMode = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
+        appSub.setText(devMode
+                ? tr("ज़ीरो-रैम • Material You v9.0", "Zero-RAM • Material You v9.0")
+                : tr("स्मार्ट बैटरी सुरक्षा", "Smart Battery Protection"));
         appSub.setTextSize(11.5f);
         appSub.setTextColor(textSub);
         titleCol.addView(appSub);
@@ -496,7 +499,7 @@ public class MainActivity extends AppCompatActivity {
         addCardHeader(rulesCard, tr("चार्जिंग अलार्म कंट्रोल", "Charging Alarm Controls"),
                 tr("हर फीचर के लिए अलग Material 3 ऑन/ऑफ स्विच", "Dedicated Material 3 toggle for every alert"));
         addSwitchRow(rulesCard, tr("टारगेट चार्ज अलार्म", "Target Charge Alarm"),
-                tr("तय % पर पहुँचते ही सम्मानजनक अलार्म बजे", "Alert when target % is reached"), Prefs.MONITOR_ENABLED, null);
+                tr("तय % पर पहुँचते ही विनम्र अलार्म बजे", "Alert when target % is reached"), Prefs.MONITOR_ENABLED, null);
         addSwitchRow(rulesCard, tr("फुल चार्ज (100%) अलार्म", "Full Charge (100%) Alarm"),
                 tr("100% पूरा होने पर सुरक्षित अलर्ट", "Alert when battery reaches 100%"), Prefs.FULL_CHARGE_ALARM, null);
         addSwitchRow(rulesCard, tr("ओवरचार्ज रिमाइंडर", "Overcharge Reminder"),
@@ -557,8 +560,8 @@ public class MainActivity extends AppCompatActivity {
         // Voice, Vibration & Timers Card
         LinearLayout expCard = addCard(col, dp(18), dp(16), dp(16));
         addCardHeader(expCard, tr("वॉयस, वाइब्रेशन और टाइमर", "Voice, Vibration & Timers"),
-                tr("आदरपूर्ण हिंदी अलर्ट, फ्लैश और स्नूज़", "Polite Hindi voice, flashlight & timers"));
-        addSwitchRow(expCard, tr("सम्मानजनक वॉयस अनाउंसमेंट", "Respectful Voice Alerts"),
+                tr("विनम्र वॉइस अलर्ट, फ्लैश और स्नूज़", "Polite Hindi voice, flashlight & timers"));
+        addSwitchRow(expCard, tr("वॉइस अनाउंसमेंट", "Respectful Voice Alerts"),
                 tr("अलार्म के साथ विनम्र हिंदी/अंग्रेज़ी में बोलकर बताए", "Polite spoken alerts for all events"), Prefs.VOICE_ANNOUNCE_ENABLED, null);
         addSwitchRow(expCard, tr("चार्जर जोड़ने/हटाने पर वॉयस", "Plug / Unplug Voice Greeting"),
                 tr("चार्जर जुड़ने पर 'नमस्ते' व ETA और हटाने पर सूचना", "Polite greeting with ETA on connect/disconnect"), Prefs.PLUG_VOICE_ENABLED, null);
@@ -582,7 +585,7 @@ public class MainActivity extends AppCompatActivity {
         sv.addView(col);
 
         LinearLayout autoCard = addCard(col, dp(18), dp(16), dp(14));
-        addCardHeader(autoCard, tr("ज़ीरो-रैम और ऑटो कंट्रोल", "Zero-RAM & Auto Controls"),
+        addCardHeader(autoCard, (prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false) ? tr("ज़ीरो-रैम और ऑटो कंट्रोल", "Zero-RAM & Auto Controls") : tr("ऑटो चार्जिंग कंट्रोल", "Auto Charging Controls")),
                 tr("चार्जर लगते ही चालू, हटते ही बंद — 0 बैकग्राउंड RAM", "Starts on plug-in, shuts down on unplug"));
 
         ramStatusText = new TextView(this);
@@ -592,6 +595,7 @@ public class MainActivity extends AppCompatActivity {
         rbg.setColor(0x1A10B981);
         rbg.setCornerRadius(dp(16));
         ramStatusText.setBackground(rbg);
+        ramStatusText.setVisibility(prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false) ? View.VISIBLE : View.GONE);
         autoCard.addView(ramStatusText);
 
         addSwitchRow(autoCard, tr("चार्जर लगते ही ऑटो-ओपन", "Auto-Open on Plug-in"),
@@ -641,6 +645,26 @@ public class MainActivity extends AppCompatActivity {
         addSwitchRow(safeCard, tr("एंटी-थेफ्ट चार्जर गार्ड (PIN लॉक)", "Anti-Theft Unplug Guard (PIN)"),
                 tr("चार्जर निकलते ही PIN-लॉक अलार्म बजे", "Rings with PIN lock on unplug"), Prefs.ANTITHEFT_ENABLED, null);
 
+        addSwitchRow(safeCard,
+                tr("केवल फोन लॉक होने पर सक्रिय", "Active Only When Phone Locked"),
+                tr("अनलॉक रहने पर मोशन और एंटी-थेफ्ट अलार्म नहीं बजेंगे",
+                   "Motion & Anti-Theft alarms only trigger while device is locked"),
+                Prefs.GUARD_ONLY_WHEN_LOCKED, null);
+        addSliderRow(safeCard,
+                tr("एंटी-थेफ्ट ग्रेस पीरियड", "Anti-Theft Grace Period"),
+                Prefs.ANTITHEFT_GRACE_SECONDS, 0, 60, 5, "s");
+        motionSensLabel = new TextView(this);
+        motionSensLabel.setTextSize(12.5f);
+        motionSensLabel.setTextColor(accentPrimary);
+        motionSensLabel.setPadding(0, dp(8), 0, dp(4));
+        updateMotionSensLabel();
+        safeCard.addView(motionSensLabel);
+        MaterialButton motionSensBtn = makePillOutlinedButton(tr("मोशन सेंसिटिविटी चुनें (कम / मध्यम / अधिक)", "Motion Sensitivity (Low / Medium / High)"));
+        motionSensBtn.setOnClickListener(v -> showMotionSensDialog());
+        safeCard.addView(motionSensBtn);
+        addSliderRow(safeCard,
+                tr("मोशन अलार्म डिले", "Motion Alarm Delay"),
+                Prefs.MOTION_DELAY_SECONDS, 0, 30, 5, "s");
         addSwitchRow(safeCard,
                 tr("फोन का मुख्य लॉक इस्तेमाल करें", "Use Phone Lock (Fingerprint / Face / PIN)"),
                 tr("एंटी-थेफ्ट और मोशन अलार्म बंद करने के लिए फिंगरप्रिंट, फेस, पैटर्न या फोन PIN उपयोग करें",
@@ -749,10 +773,14 @@ public class MainActivity extends AppCompatActivity {
         chartCard.addView(healthChartView);
 
         LinearLayout idleCard = addCard(col, dp(18), dp(16), dp(14));
+        boolean showDevHist = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
         addCardHeader(idleCard,
-                tr("🔋 आइडल डिस्चार्ज रेट (ज़ीरो-रैम)", "🔋 Idle Discharge Rate (Zero-RAM)"),
-                tr("बिना बैकग्राउंड सर्विस के अनप्लग → प्लग-इन अंतर से बैटरी खपत की सटीक गणना",
-                   "Calculated strictly from unplug → plug-in timestamps with 0 background RAM"));
+                showDevHist ? tr("🔋 आइडल डिस्चार्ज रेट (ज़ीरो-रैम)", "🔋 Idle Discharge Rate (Zero-RAM)")
+                        : tr("🔋 आइडल डिस्चार्ज रेट", "🔋 Idle Discharge Rate"),
+                showDevHist ? tr("बिना बैकग्राउंड सर्विस के अनप्लग → प्लग-इन अंतर से गणना",
+                        "Calculated strictly from unplug → plug-in timestamps with 0 background RAM")
+                        : tr("अनप्लग रहने के दौरान बैटरी खपत की औसत दर",
+                        "Average battery drain rate while unplugged"));
         LinearLayout idleKpiRow = new LinearLayout(this);
         idleKpiRow.setOrientation(LinearLayout.HORIZONTAL);
         idleLatestVal = new TextView(this);
@@ -955,6 +983,17 @@ public class MainActivity extends AppCompatActivity {
         MaterialButton notifBtn = makePillOutlinedButton(tr("🔔 नोटिफिकेशन कंट्रोल खोलें", "🔔 Open Notification Controls"));
         notifBtn.setOnClickListener(v -> openNotificationSettings());
         custCard.addView(notifBtn);
+
+                LinearLayout devCard = addCard(col, dp(18), dp(16), dp(14));
+        addCardHeader(devCard,
+                tr("डेवलपर ऑप्शन", "Developer Options"),
+                tr("तकनीकी बैज, RAM स्टेटस और वर्जन जानकारी दिखाएं",
+                   "Show technical badges, RAM status & version details"));
+        addSwitchRow(devCard,
+                tr("डेवलपर ऑप्शन चालू करें", "Enable Developer Options"),
+                tr("डिफ़ॉल्ट रूप से छिपा रहता है ताकि इंटरफ़ेस साफ दिखे",
+                   "Hidden by default for a clean user interface"),
+                Prefs.DEVELOPER_OPTIONS_ENABLED, this::recreate);
 
         return sv;
     }
@@ -1412,6 +1451,34 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void updateMotionSensLabel() {
+        if (motionSensLabel == null) return;
+        int s = prefs.getInt(Prefs.MOTION_SENSITIVITY, 1);
+        String txt = s == 0
+                ? tr("कम (केवल फोन उठाने पर)", "Low (Only when lifted)")
+                : (s == 2 ? tr("अधिक (संवेदनशील)", "High (Sensitive)")
+                : tr("मध्यम (संतुलित)", "Medium (Balanced)"));
+        motionSensLabel.setText(tr("मोशन सेंसिटिविटी: ", "Motion Sensitivity: ") + txt);
+    }
+
+    private void showMotionSensDialog() {
+        String[] opts = new String[]{
+                tr("कम (केवल फोन उठाने पर — वाइब्रेशन इग्नोर)", "Low (Only when lifted — ignores vibration)"),
+                tr("मध्यम (संतुलित — अनुशंसित)", "Medium (Balanced — Recommended)"),
+                tr("अधिक (हल्की हलचल पर भी)", "High (Triggers on lighter movement)")
+        };
+        int cur = prefs.getInt(Prefs.MOTION_SENSITIVITY, 1);
+        new AlertDialog.Builder(this)
+                .setTitle(tr("मोशन सेंसर सेंसिटिविटी", "Motion Sensor Sensitivity"))
+                .setSingleChoiceItems(opts, cur, (d, which) -> {
+                    prefs.edit().putInt(Prefs.MOTION_SENSITIVITY, which).apply();
+                    updateMotionSensLabel();
+                    d.dismiss();
+                })
+                .setNegativeButton(tr("रद्द करें", "Cancel"), null)
+                .show();
+    }
+
     private void updateCustomAlertModeLabel() {
         if (customAlertModeLabel == null) return;
         int m = prefs.getInt(Prefs.CUSTOM_ALERT_MODE, 0);
@@ -1655,7 +1722,7 @@ public class MainActivity extends AppCompatActivity {
         int etaFull = b.estimatedMinutesToTarget(100);
 
         String schedTag = Prefs.isInScheduleWindow(this) ? " 📅" : "";
-        String sub = b.charging ? (tr("टारगेट: ", "Target: ") + target + "%" + schedTag) : tr("ज़ीरो-रैम आइडल मोड", "Zero-RAM Idle");
+        String sub = b.charging ? (tr("टारगेट: ", "Target: ") + target + "%" + schedTag) : (prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false) ? tr("ज़ीरो-रैम आइडल", "Zero-RAM Idle") : tr("चार्जर नहीं लगा", "Not Charging"));
         gaugeView.update(b.percent, target, b.charging, sub);
 
         // Update Dual ETA Pills (Target % AND 100% Full!)
@@ -1723,7 +1790,10 @@ public class MainActivity extends AppCompatActivity {
         pillBg.setColor(active ? 0x2610B981 : bgTile);
         pillBg.setStroke(dp(1), active ? ACCENT_GREEN : strokeClr);
         statusPill.setBackground(pillBg);
-        statusPill.setText(active ? "⚡ ACTIVE" : "0 RAM");
+        boolean devModePill = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
+        statusPill.setText(devModePill
+                ? (active ? "⚡ ACTIVE" : "0 RAM")
+                : (active ? tr("चार्जिंग", "Charging") : tr("स्टैंडबाय", "Standby")));
         statusPill.setTextColor(active ? ACCENT_GREEN : textSub);
 
         if (ramStatusText != null) {

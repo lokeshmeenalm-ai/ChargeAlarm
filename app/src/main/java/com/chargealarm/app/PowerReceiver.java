@@ -52,7 +52,7 @@ public class PowerReceiver extends BroadcastReceiver {
             BatteryInfo unplugBatt = BatteryInfo.read(context);
             Prefs.get(context).edit().putInt(Prefs.LAST_UNPLUG_PCT, unplugBatt.percent).putLong(Prefs.LAST_UNPLUG_TIME, System.currentTimeMillis()).apply();
             ChargerTriggerJobService.schedule(context);
-            boolean antitheft = Prefs.get(context).getBoolean(Prefs.ANTITHEFT_ENABLED, false);
+            boolean antitheft = Prefs.get(context).getBoolean(Prefs.ANTITHEFT_ENABLED, false) && (!Prefs.get(context).getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true) || Prefs.isDeviceLocked(context));
             if (antitheft) {
                 Intent s = new Intent(context, BatteryMonitorService.class);
                 s.setAction(BatteryMonitorService.ACTION_THEFT);

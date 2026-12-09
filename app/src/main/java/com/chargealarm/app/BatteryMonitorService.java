@@ -7,6 +7,8 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.os.Looper;
+import android.os.Handler;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
@@ -41,6 +43,12 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private boolean monitoringActive = false;
     private boolean theftFired = false;
     private PowerManager.WakeLock motionWakeLock;
+    private PowerManager.WakeLock graceWakeLock;
+    private final Handler graceHandler = new Handler(Looper.getMainLooper());
+    private boolean graceActive = false;
+    private int graceRemaining = 0;
+    private int motionHitCount = 0;
+    private long motionWindowStart = 0L;
     private boolean sensorRegistered = false;
     private boolean targetFired, fullFired, overFired, tempFired, slowFired, motionFired, nightFired;
     private boolean sessionSaved = false;
@@ -78,9 +86,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         }
         if (ACTION_THEFT.equals(action)) {
             BatteryInfo b = BatteryInfo.read(this);
-            startForeground(N_MONITOR, monitorNotification(b));
-            IntruderSelfieManager.captureSilently(this, "चार्जर हटाया गया (एंटी-थेफ्ट)", "Charger unplugged (Anti-Theft)");
-            fireAlarm(b.percent, "theft");
+            startTheftGraceOrFire(b);
             return START_NOT_STICKY;
         }
         BatteryInfo b = BatteryInfo.read(this);
@@ -149,15 +155,35 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     @Override
     public void onSensorChanged(SensorEvent event) {
         if (motionFired || !prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false)) return;
-        if (System.currentTimeMillis() - sessionStart < 5000) return;
+        if (prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true) && !Prefs.isDeviceLocked(this)) {
+            motionHitCount = 0;
+            return;
+        }
+        int delaySec = Math.max(2, prefs.getInt(Prefs.MOTION_DELAY_SECONDS, 5));
+        long now = System.currentTimeMillis();
+        if (now - sessionStart < delaySec * 1000L) return;
 
         float x = event.values[0], y = event.values[1], z = event.values[2];
         double mag = Math.sqrt(x * x + y * y + z * z);
         double delta = Math.abs(mag - SensorManager.GRAVITY_EARTH);
-        if (delta > 2.8) {
-            motionFired = true;
-            IntruderSelfieManager.captureSilently(this, "मोशन सेंसर ट्रिगर (फोन हिलाया गया)", "Motion sensor triggered");
-            fireAlarm(BatteryInfo.read(this).percent, "motion");
+
+        int sens = prefs.getInt(Prefs.MOTION_SENSITIVITY, 1);
+        double threshold = (sens == 0) ? 4.6 : (sens == 2 ? 2.7 : 3.6);
+        int neededHits = (sens == 0) ? 4 : (sens == 2 ? 2 : 3);
+
+        if (delta > threshold) {
+            if (motionHitCount == 0 || now - motionWindowStart > 750L) {
+                motionWindowStart = now;
+                motionHitCount = 1;
+            } else {
+                motionHitCount++;
+            }
+            if (motionHitCount >= neededHits) {
+                motionFired = true;
+                motionHitCount = 0;
+                IntruderSelfieManager.captureSilently(this, "मोशन सेंसर ट्रिगर (फोन उठाया गया)", "Motion sensor triggered");
+                fireAlarm(BatteryInfo.read(this).percent, "motion");
+            }
         }
     }
 
@@ -203,6 +229,78 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         } catch (Exception ignored) {}
     }
 
+    private void cancelGraceCountdown() {
+        graceActive = false;
+        graceHandler.removeCallbacksAndMessages(null);
+        try {
+            if (graceWakeLock != null && graceWakeLock.isHeld()) graceWakeLock.release();
+        } catch (Exception ignored) {}
+    }
+
+    private void startTheftGraceOrFire(BatteryInfo b) {
+        if (theftFired || graceActive) return;
+        boolean onlyLocked = prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true);
+        if (onlyLocked && !Prefs.isDeviceLocked(this)) {
+            stopMonitoring();
+            return;
+        }
+        int graceSec = Math.max(0, prefs.getInt(Prefs.ANTITHEFT_GRACE_SECONDS, 10));
+        startForeground(N_MONITOR, monitorNotification(b));
+        if (graceSec <= 0) {
+            theftFired = true;
+            IntruderSelfieManager.captureSilently(this, "चार्जर हटाया गया (एंटी-थेफ्ट)", "Charger unplugged (Anti-Theft)");
+            fireAlarm(b.percent, "theft");
+            return;
+        }
+        graceActive = true;
+        graceRemaining = graceSec;
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                graceWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ChargeAlarm:TheftGraceWL");
+                graceWakeLock.setReferenceCounted(false);
+                graceWakeLock.acquire((graceSec + 8) * 1000L);
+            }
+        } catch (Exception ignored) {}
+        Runnable tick = new Runnable() {
+            @Override public void run() {
+                if (!graceActive) return;
+                BatteryInfo cur = BatteryInfo.read(BatteryMonitorService.this);
+                if (cur.charging) {
+                    cancelGraceCountdown();
+                    startForeground(N_MONITOR, monitorNotification(cur));
+                    return;
+                }
+                if (!Prefs.isDeviceLocked(BatteryMonitorService.this)) {
+                    cancelGraceCountdown();
+                    stopMonitoring();
+                    return;
+                }
+                if (graceRemaining <= 0) {
+                    cancelGraceCountdown();
+                    theftFired = true;
+                    IntruderSelfieManager.captureSilently(BatteryMonitorService.this,
+                            "चार्जर हटाया गया (एंटी-थेफ्ट)", "Charger unplugged (Anti-Theft)");
+                    fireAlarm(cur.percent, "theft");
+                    return;
+                }
+                boolean hi = Prefs.isHindi(BatteryMonitorService.this);
+                String title = hi ? ("एंटी-थेफ्ट अलर्ट (" + graceRemaining + " सेकंड)")
+                        : ("Anti-Theft Grace (" + graceRemaining + "s)");
+                String body = hi ? "अलार्म रोकने के लिए फोन अनलॉक करें या चार्जर वापस लगाएं।"
+                        : "Unlock phone or reconnect charger to cancel alarm.";
+                Notification n = new NotificationCompat.Builder(BatteryMonitorService.this, CH_MONITOR)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle(title).setContentText(body)
+                        .setOngoing(true).setOnlyAlertOnce(true).build();
+                startForeground(N_MONITOR, n);
+                graceRemaining--;
+                graceHandler.postDelayed(this, 1000L);
+            }
+        };
+        graceHandler.post(tick);
+    }
+
     private void releaseMotionWakeLock() {
         try {
             if (motionWakeLock != null && motionWakeLock.isHeld()) {
@@ -213,6 +311,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
     private void stopMonitoring() {
         monitoringActive = false;
+        cancelGraceCountdown();
         releaseMotionWakeLock();
         if (!BatteryInfo.read(this).charging) ChargerTriggerJobService.schedule(this);
         saveHistoryOnce();
@@ -231,6 +330,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
     @Override
     public void onDestroy() {
+        cancelGraceCountdown();
         releaseMotionWakeLock();
         saveHistoryOnce();
         prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
@@ -258,12 +358,11 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             }
             ChargerTriggerJobService.schedule(this);
             if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {
-                if (!theftFired) {
-                    theftFired = true;
-                    IntruderSelfieManager.captureSilently(this, "चार्जर हटाया गया (एंटी-थेफ्ट)", "Charger unplugged (Anti-Theft)");
-                    fireAlarm(b.percent, "theft");
+                boolean onlyLocked = prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true);
+                if (!onlyLocked || Prefs.isDeviceLocked(this)) {
+                    startTheftGraceOrFire(b);
+                    return;
                 }
-                return;
             }
             if (prefs.getBoolean(Prefs.PLUG_VOICE_ENABLED, true) && !Prefs.isQuietNow(this)) {
                 VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.disconnectedText(this));

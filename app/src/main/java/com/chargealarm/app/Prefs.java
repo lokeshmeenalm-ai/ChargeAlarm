@@ -1,6 +1,7 @@
 package com.chargealarm.app;
 
 import android.content.Context;
+import android.app.KeyguardManager;
 import android.content.SharedPreferences;
 
 import java.util.ArrayList;
@@ -45,6 +46,11 @@ public class Prefs {
     public static final String INTRUDER_SELFIE_ENABLED = "intruder_selfie_enabled";
     public static final String USE_DEVICE_LOCK = "use_device_lock";
     public static final String CUSTOM_ALERT_MODE = "custom_alert_mode";
+    public static final String ANTITHEFT_GRACE_SECONDS = "antitheft_grace_seconds";
+    public static final String GUARD_ONLY_WHEN_LOCKED = "guard_only_when_locked";
+    public static final String MOTION_SENSITIVITY = "motion_sensitivity";
+    public static final String MOTION_DELAY_SECONDS = "motion_delay_seconds";
+    public static final String DEVELOPER_OPTIONS_ENABLED = "developer_options_enabled";
     public static final String LAST_UNPLUG_PCT = "last_unplug_pct";
     public static final String LAST_UNPLUG_TIME = "last_unplug_time";
     public static final String RISING_VOLUME = "rising_volume";
@@ -108,6 +114,11 @@ public class Prefs {
         if (!p.contains(INTRUDER_SELFIE_ENABLED)) e.putBoolean(INTRUDER_SELFIE_ENABLED, false);
         if (!p.contains(USE_DEVICE_LOCK)) e.putBoolean(USE_DEVICE_LOCK, true);
         if (!p.contains(CUSTOM_ALERT_MODE)) e.putInt(CUSTOM_ALERT_MODE, 0);
+        if (!p.contains(ANTITHEFT_GRACE_SECONDS)) e.putInt(ANTITHEFT_GRACE_SECONDS, 10);
+        if (!p.contains(GUARD_ONLY_WHEN_LOCKED)) e.putBoolean(GUARD_ONLY_WHEN_LOCKED, true);
+        if (!p.contains(MOTION_SENSITIVITY)) e.putInt(MOTION_SENSITIVITY, 1);
+        if (!p.contains(MOTION_DELAY_SECONDS)) e.putInt(MOTION_DELAY_SECONDS, 5);
+        if (!p.contains(DEVELOPER_OPTIONS_ENABLED)) e.putBoolean(DEVELOPER_OPTIONS_ENABLED, false);
         if (!p.contains(RISING_VOLUME)) e.putBoolean(RISING_VOLUME, true);
         if (!p.contains(FLASHLIGHT_ENABLED)) e.putBoolean(FLASHLIGHT_ENABLED, false);
         if (!p.contains(AUTO_STOP_SECONDS)) e.putInt(AUTO_STOP_SECONDS, 120);
@@ -132,6 +143,13 @@ public class Prefs {
 
     public static boolean isHindi(Context c) {
         return "hi".equals(get(c).getString(APP_LANG, "hi"));
+    }
+
+    public static boolean isDeviceLocked(Context c) {
+        try {
+            KeyguardManager km = (KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+            return km != null && km.isKeyguardLocked();
+        } catch (Exception e) { return false; }
     }
 
     public static boolean isDark(Context c) {
