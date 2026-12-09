@@ -59,6 +59,8 @@ public class Prefs {
     public static final String CUSTOM_UNPLUG_GREETING = "custom_unplug_greeting";
     public static final String THEME_PALETTE = "theme_palette";
     public static final String AMOLED_DARK_MODE = "amoled_dark_mode";
+    public static final String ALARM_VOLUME = "alarm_volume";
+    public static final String VOICE_VOLUME = "voice_volume";
     public static final String LAST_UNPLUG_PCT = "last_unplug_pct";
     public static final String LAST_UNPLUG_TIME = "last_unplug_time";
     public static final String RISING_VOLUME = "rising_volume";
@@ -135,6 +137,8 @@ public class Prefs {
         if (!p.contains(CUSTOM_UNPLUG_GREETING)) e.putString(CUSTOM_UNPLUG_GREETING, "");
         if (!p.contains(THEME_PALETTE)) e.putInt(THEME_PALETTE, 0);
         if (!p.contains(AMOLED_DARK_MODE)) e.putBoolean(AMOLED_DARK_MODE, false);
+        if (!p.contains(ALARM_VOLUME)) e.putInt(ALARM_VOLUME, 100);
+        if (!p.contains(VOICE_VOLUME)) e.putInt(VOICE_VOLUME, 100);
         if (!p.contains(RISING_VOLUME)) e.putBoolean(RISING_VOLUME, true);
         if (!p.contains(FLASHLIGHT_ENABLED)) e.putBoolean(FLASHLIGHT_ENABLED, false);
         if (!p.contains(AUTO_STOP_SECONDS)) e.putInt(AUTO_STOP_SECONDS, 120);
@@ -175,6 +179,20 @@ public class Prefs {
             if (mode == 3) return name;
             return hi ? (name + " जी") : name;
         } catch (Exception e) { return ""; }
+    }
+
+    public static float getAlarmVolumeFloat(Context c) {
+        try {
+            int v = get(c).getInt(ALARM_VOLUME, 100);
+            return Math.max(0.1f, Math.min(1.0f, v / 100f));
+        } catch (Exception e) { return 1.0f; }
+    }
+
+    public static float getVoiceVolumeFloat(Context c) {
+        try {
+            int v = get(c).getInt(VOICE_VOLUME, 100);
+            return Math.max(0.1f, Math.min(1.0f, v / 100f));
+        } catch (Exception e) { return 1.0f; }
     }
 
     public static boolean isHindi(Context c) {

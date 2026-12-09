@@ -276,7 +276,7 @@ public class MainActivity extends AppCompatActivity {
         TextView appSub = new TextView(this);
         boolean devMode = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
         appSub.setText(devMode
-                ? tr("ज़ीरो-रैम • Material You v11.0", "Zero-RAM • Material You v9.0")
+                ? tr("ज़ीरो-रैम • Material You v12.0", "Zero-RAM • Material You v9.0")
                 : tr("स्मार्ट बैटरी सुरक्षा", "Smart Battery Protection"));
         appSub.setTextSize(11.5f);
         appSub.setTextColor(textSub);
@@ -439,7 +439,7 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout gaugeWrap = new LinearLayout(this);
         gaugeWrap.setGravity(Gravity.CENTER);
-        gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, DeviceCompat.isLowSpecDevice(this) ? dp(176) : dp(210)));
+        gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, DeviceCompat.isLowSpecDevice(this) ? dp(156) : dp(182)));
         gaugeView = new BatteryGaugeView(this);
         gaugeView.setThemeColors(isDark, accentPrimary, textPrimary, textSub, bgTile);
         gaugeWrap.addView(gaugeView);
@@ -611,6 +611,7 @@ public class MainActivity extends AppCompatActivity {
                 tr("स्टेप-बाय-स्टेप आवाज़, रिपीट रिमाइंडर और साइलेंट बाईपास", "Gradual volume, repeat reminders & silent bypass"));
         addSwitchRow(smartCard, tr("धीरे-धीरे तेज़ होने वाला अलार्म", "Gradual Rising Alarm"),
                 tr("पहले धीमी आवाज़, फिर धीरे-धीरे फुल वॉल्यूम", "Starts softly and increases step-by-step"), Prefs.RISING_VOLUME, null);
+        addPercentSliderRow(smartCard, tr("🔊 अलार्म वॉल्यूम", "🔊 Alarm Volume"), Prefs.ALARM_VOLUME, 100);
         addSwitchRow(smartCard, tr("रिपीट रिमाइंडर", "Repeat Reminder"),
                 tr("चार्जर न हटाने पर तय अंतराल पर दोबारा याद दिलाए", "Politely remind again until unplugged"), Prefs.REPEAT_REMINDER_ENABLED, null);
         addSliderRow(smartCard, tr("रिपीट अंतराल", "Repeat Interval"), Prefs.REPEAT_INTERVAL_MIN, 1, 15, 1, tr(" मिनट", " min"));
@@ -666,6 +667,7 @@ public class MainActivity extends AppCompatActivity {
         addSliderRow(expCard, tr("ऑटो-स्टॉप टाइमर", "Auto-Stop"), Prefs.AUTO_STOP_SECONDS, 15, 300, 15, "s");
         addSliderRow(expCard, tr("स्नूज़ समय", "Snooze"), Prefs.SNOOZE_MINUTES, 1, 30, 1, tr(" मिनट", " min"));
 
+        applyCollapsibleLayout(col, 1);
         return sv;
     }
 
@@ -838,6 +840,7 @@ public class MainActivity extends AppCompatActivity {
         capacityText.setTextColor(textPrimary);
         capCard.addView(capacityText);
 
+        applyCollapsibleLayout(col, 1);
         return sv;
     }
 
@@ -1041,6 +1044,7 @@ public class MainActivity extends AppCompatActivity {
         histCard.addView(historyContainer);
         renderHistory();
 
+        applyCollapsibleLayout(histChargingContainer, 1);
         return sv;
     }
 
@@ -1285,6 +1289,7 @@ public class MainActivity extends AppCompatActivity {
         testVoiceBtn.setOnClickListener(v -> VoiceAnnouncer.speakForce(this, VoiceAnnouncer.testVoiceSample(this)));
         ttsCard.addView(testVoiceBtn, tvlp);
 
+        addPercentSliderRow(ttsCard, tr("🔊 आवाज़ का वॉल्यूम (टीटीएस वॉल्यूम)", "🔊 Voice Volume (TTS Volume)"), Prefs.VOICE_VOLUME, 100);
         // 3. Sound & Notification Customization Card
         LinearLayout custCard = addCard(col, dp(18), dp(16), dp(12));
         addCardHeader(custCard, tr("कस्टमाइज़ेशन", "Customization"),
@@ -1326,6 +1331,7 @@ public class MainActivity extends AppCompatActivity {
                    "Hidden by default for a clean user interface"),
                 Prefs.DEVELOPER_OPTIONS_ENABLED, this::recreate);
 
+        applyCollapsibleLayout(col, 1);
         return sv;
     }
 
@@ -1537,6 +1543,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private LinearLayout addCard(LinearLayout parent, int padH, int padV, int bottomMargin) {
+        padH = Math.min(padH, dp(14));
+        padV = Math.min(padV, dp(11));
+        bottomMargin = Math.min(bottomMargin, dp(8));
         MaterialCardView card = new MaterialCardView(this);
         card.setCardBackgroundColor(bgCard);
         card.setStrokeColor(strokeClr);
@@ -1557,20 +1566,46 @@ public class MainActivity extends AppCompatActivity {
         return inner;
     }
 
-    private void addCardHeader(LinearLayout parent, String title, String sub) {
+    private void addCardHeader(LinearLayout card, String title, String sub) {
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setTag("CARD_HEADER");
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(0, dp(1), 0, dp(2));
+
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextSize(17.5f);
+        t.setTextSize(14.5f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(textPrimary);
-        parent.addView(t);
+        textCol.addView(t);
 
-        TextView s = new TextView(this);
-        s.setText(sub);
-        s.setTextSize(12);
-        s.setTextColor(textSub);
-        s.setPadding(0, dp(2), 0, dp(8));
-        parent.addView(s);
+        if (sub != null && !sub.isEmpty()) {
+            TextView s = new TextView(this);
+            s.setText(sub);
+            s.setTextSize(11.5f);
+            s.setTextColor(textSub);
+            s.setPadding(0, dp(1), 0, 0);
+            textCol.addView(s);
+        }
+
+        headerRow.addView(textCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView arrow = new TextView(this);
+        arrow.setTag("CARD_ARROW");
+        arrow.setText("▾");
+        arrow.setTextSize(18f);
+        arrow.setTypeface(Typeface.DEFAULT_BOLD);
+        arrow.setTextColor(accentPrimary);
+        arrow.setPadding(dp(10), 0, dp(2), 0);
+        arrow.setVisibility(View.GONE);
+        headerRow.addView(arrow);
+
+        card.addView(headerRow, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
     private View makeTile(String label, TextView valTv, TextView subTv, int rightMargin, int leftMargin) {
@@ -1794,6 +1829,103 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {}
         openNotificationSettings();
+    }
+
+    private Bundle makeVoiceVolumeBundle() {
+        Bundle b = new Bundle();
+        b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(this));
+        return b;
+    }
+
+    private void addPercentSliderRow(LinearLayout parent, String title, String prefKey, int defaultPct) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(8), 0, dp(2));
+
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextSize(13f);
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setTextColor(textPrimary);
+        row.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        int rawCur = prefs.getInt(prefKey, defaultPct);
+        int snapped = Math.max(10, Math.min(100, Math.round(rawCur / 5f) * 5));
+        TextView valTv = new TextView(this);
+        valTv.setText(snapped + "%");
+        valTv.setTextSize(13f);
+        valTv.setTypeface(Typeface.DEFAULT_BOLD);
+        valTv.setTextColor(accentPrimary);
+        row.addView(valTv);
+        parent.addView(row);
+
+        Slider slider = new Slider(this);
+        slider.setValueFrom(10f);
+        slider.setValueTo(100f);
+        slider.setStepSize(5f);
+        slider.setValue((float) snapped);
+        slider.setThumbTintList(ColorStateList.valueOf(accentPrimary));
+        slider.setTrackActiveTintList(ColorStateList.valueOf(accentPrimary));
+        slider.setTrackInactiveTintList(ColorStateList.valueOf(strokeClr));
+        slider.addOnChangeListener((s, value, fromUser) -> {
+            int v = Math.max(10, Math.min(100, Math.round(value)));
+            valTv.setText(v + "%");
+            prefs.edit().putInt(prefKey, v).apply();
+        });
+        parent.addView(slider);
+    }
+
+    private void applyCollapsibleLayout(LinearLayout container, int defaultExpandedCount) {
+        if (container == null) return;
+        int collapsibleIdx = 0;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (!(child instanceof LinearLayout)) continue;
+            LinearLayout card = (LinearLayout) child;
+            if (card.getChildCount() < 2) continue;
+            View first = card.getChildAt(0);
+            if (first == null || !"CARD_HEADER".equals(first.getTag())) continue;
+
+            View arrowView = first.findViewWithTag("CARD_ARROW");
+            LinearLayout bodyBox = new LinearLayout(this);
+            bodyBox.setOrientation(LinearLayout.VERTICAL);
+            bodyBox.setPadding(0, dp(6), 0, 0);
+
+            java.util.List<View> toMove = new java.util.ArrayList<>();
+            java.util.List<android.view.ViewGroup.LayoutParams> lps = new java.util.ArrayList<>();
+            for (int c = 1; c < card.getChildCount(); c++) {
+                View v = card.getChildAt(c);
+                toMove.add(v);
+                lps.add(v.getLayoutParams());
+            }
+            for (int c = card.getChildCount() - 1; c >= 1; c--) {
+                card.removeViewAt(c);
+            }
+            for (int k = 0; k < toMove.size(); k++) {
+                if (lps.get(k) != null) bodyBox.addView(toMove.get(k), lps.get(k));
+                else bodyBox.addView(toMove.get(k));
+            }
+
+            boolean expanded = collapsibleIdx < defaultExpandedCount;
+            collapsibleIdx++;
+            bodyBox.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            card.addView(bodyBox, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            if (arrowView instanceof TextView) {
+                arrowView.setVisibility(View.VISIBLE);
+                ((TextView) arrowView).setText(expanded ? "▾" : "▸");
+            }
+            first.setClickable(true);
+            first.setOnClickListener(v -> {
+                boolean nowOpen = bodyBox.getVisibility() != View.VISIBLE;
+                bodyBox.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
+                if (arrowView instanceof TextView) {
+                    ((TextView) arrowView).setText(nowOpen ? "▾" : "▸");
+                }
+            });
+        }
     }
 
     private File getProfileAvatarFile() {

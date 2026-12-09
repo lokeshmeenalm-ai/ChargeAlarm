@@ -10,8 +10,8 @@ android {
         applicationId 'com.chargealarm.app'
         minSdk 23
         targetSdk 35
-        versionCode 16
-        versionName '11.0'
+        versionCode 17
+        versionName '12.0'
     }
 
     signingConfigs {

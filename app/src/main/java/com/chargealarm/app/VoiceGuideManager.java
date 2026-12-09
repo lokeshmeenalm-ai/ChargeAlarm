@@ -72,7 +72,7 @@ public final class VoiceGuideManager {
                 if (status == TextToSpeech.SUCCESS && guideTts != null) {
                     VoiceAnnouncer.applySettings(appCtx, guideTts);
                     Bundle params = new Bundle();
-                    params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f);
+                    params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(appCtx));
                     guideTts.speak(text, TextToSpeech.QUEUE_FLUSH, params, "charge_alarm_guide");
                 }
             });
