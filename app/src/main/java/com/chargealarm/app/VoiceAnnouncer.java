@@ -108,6 +108,15 @@ public class VoiceAnnouncer {
     }
 
     public static String connectedText(Context c, int etaTarget, int targetPct, int etaFull) {
+        String base = connectedTextBody(c, etaTarget, targetPct, etaFull);
+        if (c != null && Prefs.get(c).getBoolean(Prefs.PROFILE_PERSONAL_VOICE, true)) {
+            String custom = Prefs.get(c).getString(Prefs.CUSTOM_PLUG_GREETING, "").trim();
+            if (!custom.isEmpty()) return withGreeting(c, custom);
+        }
+        return withGreeting(c, base);
+    }
+
+    private static String connectedTextBody(Context c, int etaTarget, int targetPct, int etaFull) {
         if (Prefs.isHindi(c)) {
             String base = "नमस्ते, आपका चार्जर जुड़ गया है। अब बैटरी चार्ज हो रही है।";
             if (etaTarget > 0) base += " " + targetPct + " प्रतिशत तक लगभग " + etaTarget + " मिनट लगेंगे।";
@@ -120,6 +129,10 @@ public class VoiceAnnouncer {
     }
 
     public static String disconnectedText(Context c) {
+        if (c != null && Prefs.get(c).getBoolean(Prefs.PROFILE_PERSONAL_VOICE, true)) {
+            String custom = Prefs.get(c).getString(Prefs.CUSTOM_UNPLUG_GREETING, "").trim();
+            if (!custom.isEmpty()) return withGreeting(c, custom);
+        }
         return withGreeting(c, Prefs.isHindi(c)
                 ? "चार्जर हटा दिया गया है, चार्जिंग बंद हो गई है।"
                 : "Charger disconnected. Charging has stopped.");

@@ -300,4 +300,69 @@ public class ChargeHistoryStore {
         return out;
     }
 
+
+    private static final String KEY_ALERTS = "security_alerts";
+
+    public void addSecurityAlert(String type, int batteryPct) {
+        try {
+            JSONArray oldArr = new JSONArray(prefs.getString(KEY_ALERTS, "[]"));
+            JSONArray newArr = new JSONArray();
+            JSONObject obj = new JSONObject();
+            obj.put("t", System.currentTimeMillis());
+            obj.put("type", type == null ? "alert" : type);
+            obj.put("pct", batteryPct);
+            newArr.put(obj);
+            int limit = Math.min(oldArr.length(), 79);
+            for (int i = 0; i < limit; i++) {
+                newArr.put(oldArr.get(i));
+            }
+            prefs.edit().putString(KEY_ALERTS, newArr.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public int securityAlertCount() {
+        try {
+            return new JSONArray(prefs.getString(KEY_ALERTS, "[]")).length();
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public java.util.List<String> formattedSecurityAlerts(Context c) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString(KEY_ALERTS, "[]"));
+            boolean hi = Prefs.isHindi(c);
+            java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.getDefault());
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                long ts = o.optLong("t", 0L);
+                String type = o.optString("type", "alert");
+                int pct = o.optInt("pct", -1);
+                String label;
+                if ("motion".equals(type)) {
+                    label = hi ? "📱 मोशन डिटेक्शन अलर्ट (फोन हिलाया गया)" : "📱 Motion Detection Alert (Phone moved)";
+                } else if ("theft".equals(type)) {
+                    label = hi ? "🚨 एंटी-थेफ्ट अलर्ट (चार्जर हटाया गया)" : "🚨 Anti-Theft Alert (Charger unplugged)";
+                } else if ("wrong_pin".equals(type)) {
+                    label = hi ? "🔐 गलत पिन / अनलॉक प्रयास" : "🔐 Wrong PIN / Unlock Attempt";
+                } else if ("temp".equals(type)) {
+                    label = hi ? "🌡️ बैटरी ओवरहीट चेतावनी" : "🌡️ Battery Overheat Warning";
+                } else if ("slow".equals(type)) {
+                    label = hi ? "🐢 स्लो चार्जर / केबल अलर्ट" : "🐢 Slow Charger / Cable Alert";
+                } else {
+                    label = hi ? "🛡️ सुरक्षा अलर्ट" : "🛡️ Security Alert";
+                }
+                String pctStr = pct >= 0 ? (" • " + pct + "%") : "";
+                String timeStr = ts > 0 ? sdf.format(new java.util.Date(ts)) : "";
+                out.add(label + "\n" + timeStr + pctStr);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    public void clearSecurityAlerts() {
+        prefs.edit().remove(KEY_ALERTS).apply();
+    }
+
 }

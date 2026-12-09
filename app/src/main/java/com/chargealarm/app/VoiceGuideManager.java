@@ -26,15 +26,15 @@ public final class VoiceGuideManager {
                 + "मॉनिटर टैब पर आपको बैटरी प्रतिशत, तापमान, वोल्टेज, टारगेट व फुल चार्ज का समय और एक्टिव स्टेटस डैशबोर्ड दिखता है। "
                 + "अलार्म टैब में आप टारगेट अलार्म, 100 प्रतिशत फुल चार्ज, कस्टम प्रतिशत अलर्ट और साउंड या वॉइस प्रकार चुन सकते हैं। "
                 + "सुरक्षा टैब में मोशन सेंसर सेंसिटिविटी, एंटी-थेफ्ट ग्रेस पीरियड, लॉक-ओनली गार्ड, फोन के फिंगरप्रिंट लॉक से अनलॉक और इंट्रूडर सेल्फी मिलती है, जो सीधे गैलरी में सेव होती है। "
-                + "हिस्ट्री टैब में साप्ताहिक चार्ट, 30 दिनों का मासिक विश्लेषण और आइडल डिस्चार्ज रेट दिखता है। "
-                + "सेटिंग्स टैब में आप अपना नाम और संबोधन सेव कर सकते हैं, ताकि हर अलर्ट आपके नाम से बोले।";
+                + "हिस्ट्री टैब अब दो भागों में है: चार्जिंग सेशन और डिटेक्शन व सुरक्षा अलर्ट। "
+                + "सेटिंग्स टैब में आप प्रोफ़ाइल फ़ोटो, नाम, कस्टम चार्जिंग संदेश, 6 कलर पैलेट और प्योर ब्लैक AMOLED डार्क मोड चुन सकते हैं।";
         String en = "Welcome to the ChargeAlarm Voice Guide. "
                 + "This app follows a strict Zero-RAM rule, meaning no background service runs while unplugged. "
                 + "The Monitor tab shows live battery stats, dual ETA, and the Active Status Dashboard. "
                 + "The Alarms tab lets you configure target, full 100 percent, and custom percentage alerts with sound or voice mode. "
                 + "The Safety tab includes Motion Sensitivity, Anti-Theft Grace Period, Lock-Only Guard, Phone Lock unlock, and Intruder Selfie saved locally to Gallery. "
-                + "The History tab shows your weekly chart, 30-day monthly analysis, and idle discharge rate. "
-                + "In Settings, you can save your User Profile name and salutation for personalized voice alerts.";
+                + "The History tab is now split into two sections: Charging Sessions and Detection & Security Alerts. "
+                + "In Settings, you can set a Profile Photo, custom charging messages, 6 color palettes, and Pure Black AMOLED dark mode.";
         speakNow(ctx, Prefs.isHindi(ctx) ? hi : en);
     }
 

@@ -512,6 +512,9 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         boolean isCritical = "theft".equals(type) || "motion".equals(type) || "temp".equals(type);
         boolean quiet = !isCritical && Prefs.isQuietNow(this);
 
+        if ("motion".equals(type) || "theft".equals(type) || "temp".equals(type) || "slow".equals(type)) {
+            try { if (history != null) history.addSecurityAlert(type, BatteryInfo.read(this).percent); } catch (Exception ignored) {}
+        }
         startServiceAlarmPlayback(type, value, quiet);
         Intent alarmIntent = new Intent(this, AlarmActivity.class);
         alarmIntent.putExtra("handled_by_service", true);

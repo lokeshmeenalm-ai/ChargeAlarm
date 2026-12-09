@@ -54,6 +54,11 @@ public class Prefs {
     public static final String USER_NAME = "user_name";
     public static final String USER_SALUTATION_MODE = "user_salutation_mode";
     public static final String GUIDED_MODE_ENABLED = "guided_mode_enabled";
+    public static final String PROFILE_PERSONAL_VOICE = "profile_personal_voice";
+    public static final String CUSTOM_PLUG_GREETING = "custom_plug_greeting";
+    public static final String CUSTOM_UNPLUG_GREETING = "custom_unplug_greeting";
+    public static final String THEME_PALETTE = "theme_palette";
+    public static final String AMOLED_DARK_MODE = "amoled_dark_mode";
     public static final String LAST_UNPLUG_PCT = "last_unplug_pct";
     public static final String LAST_UNPLUG_TIME = "last_unplug_time";
     public static final String RISING_VOLUME = "rising_volume";
@@ -125,6 +130,11 @@ public class Prefs {
         if (!p.contains(USER_NAME)) e.putString(USER_NAME, "");
         if (!p.contains(USER_SALUTATION_MODE)) e.putInt(USER_SALUTATION_MODE, 0);
         if (!p.contains(GUIDED_MODE_ENABLED)) e.putBoolean(GUIDED_MODE_ENABLED, false);
+        if (!p.contains(PROFILE_PERSONAL_VOICE)) e.putBoolean(PROFILE_PERSONAL_VOICE, true);
+        if (!p.contains(CUSTOM_PLUG_GREETING)) e.putString(CUSTOM_PLUG_GREETING, "");
+        if (!p.contains(CUSTOM_UNPLUG_GREETING)) e.putString(CUSTOM_UNPLUG_GREETING, "");
+        if (!p.contains(THEME_PALETTE)) e.putInt(THEME_PALETTE, 0);
+        if (!p.contains(AMOLED_DARK_MODE)) e.putBoolean(AMOLED_DARK_MODE, false);
         if (!p.contains(RISING_VOLUME)) e.putBoolean(RISING_VOLUME, true);
         if (!p.contains(FLASHLIGHT_ENABLED)) e.putBoolean(FLASHLIGHT_ENABLED, false);
         if (!p.contains(AUTO_STOP_SECONDS)) e.putInt(AUTO_STOP_SECONDS, 120);
@@ -150,6 +160,7 @@ public class Prefs {
     public static String formatUserGreeting(Context c) {
         try {
             SharedPreferences p = get(c);
+            if (!p.getBoolean(PROFILE_PERSONAL_VOICE, true)) return "";
             String raw = p.getString(USER_NAME, "");
             String name = raw == null ? "" : raw.trim();
             int mode = p.getInt(USER_SALUTATION_MODE, 0);
