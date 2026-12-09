@@ -12,3 +12,4 @@ v9.0: Grace period, lock-only guard, lock-screen TTS, motion tuning, Developer O
 v10.0: Service-level lock-screen alarm & TTS, User Profile, Guided Mode, Active Status Dashboard, Low-RAM DeviceCompat
 v11.0: Home layout overlap fix, 2-section History, upgraded Profile with Gallery Photo & custom greetings, 6 Material You palettes & Pure Black AMOLED dark mode.
 v12.0: Dedicated Alarm Volume slider, TTS Voice Volume slider, Collapsible Cards across tabs, and compact spacing.
+v13.0: Fixed MaterialCardView collapsible cards (▼/▲, first card open by default), single-screen compact Monitor tab, and tight spacing.
