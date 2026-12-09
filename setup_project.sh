@@ -492,7 +492,7 @@ new_pill_block = """        if (devModePill) {
 ma_txt = ma_txt[:old_pill_block.start()] + new_pill_block + ma_txt[old_pill_block.end():]
 
 m_sb = re.search(
-    r'        // Live Fast Charging Detection Banner[^\n]*\n\s*speedBanner = new TextView\(this\);.*?\n\s*col\.addView\(speedBanner\);',
+    r'[ \t]*speedBanner = new TextView\(this\);.*?\n[ \t]*col\.addView\(speedBanner[^;]*;',
     ma_txt,
     re.S
 )
