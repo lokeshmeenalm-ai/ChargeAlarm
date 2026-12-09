@@ -2,6 +2,8 @@ package com.chargealarm.app;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.hardware.SensorManager;
 import android.os.Build;
 
 public final class DeviceCompat {
@@ -20,7 +22,7 @@ public final class DeviceCompat {
                 if (am.isLowRamDevice()) low = true;
                 ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
                 am.getMemoryInfo(mi);
-                if (mi.totalMem > 0 && mi.totalMem <= 2684354560L) {
+                if (mi.totalMem > 0 && mi.totalMem <= 3221225472L) {
                     low = true;
                 }
             }
@@ -32,15 +34,35 @@ public final class DeviceCompat {
         return low;
     }
 
+    public static boolean isSafeForTransitions(Context ctx) {
+        return !isLowSpecDevice(ctx) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O;
+    }
+
     public static int tabAnimDurationMs(Context ctx) {
-        return isLowSpecDevice(ctx) ? 0 : 180;
+        return isLowSpecDevice(ctx) ? 0 : 160;
     }
 
     public static long statsRefreshIntervalMs(Context ctx) {
-        return isLowSpecDevice(ctx) ? 4000L : 2000L;
+        return isLowSpecDevice(ctx) ? 3500L : 2000L;
     }
 
     public static int maxSelfieBitmapDim(Context ctx, int normalDim) {
-        return isLowSpecDevice(ctx) ? Math.min(normalDim, 420) : normalDim;
+        return isLowSpecDevice(ctx) ? Math.min(normalDim, 400) : normalDim;
+    }
+
+    public static int lockScreenChartWidth(Context ctx) {
+        return isLowSpecDevice(ctx) ? 480 : 720;
+    }
+
+    public static int lockScreenChartHeight(Context ctx) {
+        return isLowSpecDevice(ctx) ? 168 : 230;
+    }
+
+    public static Bitmap.Config preferredBitmapConfig(Context ctx) {
+        return isLowSpecDevice(ctx) ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
+    }
+
+    public static int sensorSamplingDelay(Context ctx) {
+        return isLowSpecDevice(ctx) ? SensorManager.SENSOR_DELAY_NORMAL : SensorManager.SENSOR_DELAY_UI;
     }
 }

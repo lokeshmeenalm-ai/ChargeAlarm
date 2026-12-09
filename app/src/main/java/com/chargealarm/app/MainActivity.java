@@ -99,7 +99,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView customAlertModeLabel, motionSensLabel;
     private TextView activeDashSafety, activeDashAlarms, activeDashVoice;
     private TextView profileSummaryLabel;
-    private ImageView profileAvatarView, monitorAvatarView;
+    private ImageView profileAvatarView, monitorAvatarView, topProfileAvatar;
+    private MaterialButton settingsTopBtn;
+    private BottomNavigationView bottomNavView;
     private TextView monitorGreetingBanner;
     private LinearLayout monitorProfileBar;
     private MaterialButton removePhotoBtn;
@@ -284,10 +286,20 @@ public class MainActivity extends AppCompatActivity {
         topBar.addView(titleCol);
 
         statusPill = new TextView(this);
-        statusPill.setTextSize(11);
+        statusPill.setTextSize(10f);
         statusPill.setTypeface(Typeface.DEFAULT_BOLD);
-        statusPill.setPadding(dp(11), dp(5), dp(11), dp(5));
-        topBar.addView(statusPill);
+        statusPill.setGravity(Gravity.CENTER);
+        statusPill.setPadding(dp(6), dp(3), dp(6), dp(3));
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        spLp.rightMargin = dp(6);
+        topBar.addView(statusPill, spLp);
+
+        topProfileAvatar = createCircularAvatarView(dp(32));
+        topProfileAvatar.setOnClickListener(v -> openSettingsTab());
+        LinearLayout.LayoutParams tpaLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        tpaLp.rightMargin = dp(6);
+        topBar.addView(topProfileAvatar, tpaLp);
 
         MaterialButton testTopBtn = new MaterialButton(this);
         testTopBtn.setText(tr("टेस्ट", "Test"));
@@ -308,6 +320,21 @@ public class MainActivity extends AppCompatActivity {
             startActivity(a);
         });
         topBar.addView(testTopBtn, tlp);
+
+        settingsTopBtn = new MaterialButton(this);
+        settingsTopBtn.setText("⚙");
+        settingsTopBtn.setTextSize(15f);
+        settingsTopBtn.setBackgroundTintList(ColorStateList.valueOf(bgTile));
+        settingsTopBtn.setTextColor(textPrimary);
+        settingsTopBtn.setCornerRadius(dp(20));
+        settingsTopBtn.setMinWidth(0);
+        settingsTopBtn.setMinimumWidth(0);
+        settingsTopBtn.setPadding(dp(10), dp(2), dp(10), dp(2));
+        settingsTopBtn.setContentDescription(tr("सेटिंग्स", "Settings"));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(38), dp(36));
+        slp.leftMargin = dp(6);
+        settingsTopBtn.setOnClickListener(v -> openSettingsTab());
+        topBar.addView(settingsTopBtn, slp);
         shell.addView(topBar);
 
         // 2. Tab Content Container
@@ -339,13 +366,13 @@ public class MainActivity extends AppCompatActivity {
         shell.addView(divider, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
 
         BottomNavigationView nav = new BottomNavigationView(this);
+        bottomNavView = nav;
         nav.setBackgroundColor(bgNav);
         nav.inflateMenu(R.menu.bottom_nav_menu);
         nav.getMenu().findItem(R.id.nav_monitor).setTitle(tr("मॉनिटर", "Monitor"));
         nav.getMenu().findItem(R.id.nav_alarms).setTitle(tr("अलार्म", "Alarms"));
         nav.getMenu().findItem(R.id.nav_safety).setTitle(tr("सुरक्षा", "Safety"));
         nav.getMenu().findItem(R.id.nav_history).setTitle(tr("हिस्ट्री", "History"));
-        nav.getMenu().findItem(R.id.nav_settings).setTitle(tr("सेटिंग्स", "Settings"));
 
         nav.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
         int[][] states = new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}};
@@ -369,6 +396,7 @@ public class MainActivity extends AppCompatActivity {
             tabSafety.setVisibility(next == tabSafety ? View.VISIBLE : View.GONE);
             tabHistory.setVisibility(next == tabHistory ? View.VISIBLE : View.GONE);
             tabSettings.setVisibility(next == tabSettings ? View.VISIBLE : View.GONE);
+            updateSettingsTopBtnStyle(false);
 
             // Smooth Material 3 micro-animation on tab switch
             int animMs = DeviceCompat.tabAnimDurationMs(this);
@@ -388,7 +416,11 @@ public class MainActivity extends AppCompatActivity {
         shell.addView(nav, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         if (currentTabId != R.id.nav_monitor) {
+            if (currentTabId == R.id.nav_settings) {
+            openSettingsTab();
+        } else {
             nav.setSelectedItemId(currentTabId);
+        }
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
@@ -412,15 +444,13 @@ public class MainActivity extends AppCompatActivity {
         col.setPadding(dp(10), dp(4), dp(10), dp(6));
         col.setGravity(Gravity.CENTER_HORIZONTAL);
 
+        // Compact Fast Charging Side Indicator (positioned inside gaugeWrap corner)
         speedBanner = new TextView(this);
-        speedBanner.setTextSize(12);
+        speedBanner.setTextSize(10f);
         speedBanner.setTypeface(Typeface.DEFAULT_BOLD);
         speedBanner.setGravity(Gravity.CENTER);
-        speedBanner.setPadding(dp(12), dp(6), dp(12), dp(6));
-        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        sblp.bottomMargin = dp(4);
-        col.addView(speedBanner, sblp);
+        speedBanner.setPadding(dp(8), dp(3), dp(8), dp(3));
+        speedBanner.setVisibility(View.GONE);
 
         monitorProfileBar = new LinearLayout(this);
         monitorProfileBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -435,6 +465,7 @@ public class MainActivity extends AppCompatActivity {
         monitorGreetingBanner.setTypeface(Typeface.DEFAULT_BOLD);
         monitorGreetingBanner.setTextColor(textPrimary);
         monitorProfileBar.addView(monitorGreetingBanner);
+        monitorProfileBar.setVisibility(View.GONE);
         col.addView(monitorProfileBar);
 
         LinearLayout gaugeWrap = new LinearLayout(this);
@@ -604,6 +635,16 @@ public class MainActivity extends AppCompatActivity {
                 tr("गर्म होने के बाद तापमान सामान्य होने पर सूचना", "Notify when phone returns to safe temperature"), Prefs.COOLDOWN_ALERT_ENABLED, null);
         addSwitchRow(rulesCard, tr("क्वाइट आवर्स (11 PM – 7 AM)", "Quiet Hours (11 PM – 7 AM)"),
                 tr("रात में तेज़ सायरन की जगह शांत वाइब्रेशन", "Gentle vibration during sleep hours"), Prefs.QUIET_HOURS_ENABLED, null);
+        addSwitchRow(rulesCard,
+                tr("🌙 फोन DND व स्लीप मोड ऑटो-सिंक", "🌙 Auto-Sync with Phone DND & Sleep Mode"),
+                tr("फोन का DND या स्लीप मोड चालू होते ही रात वाला साइलेंट मोड अपने-आप सिंक होगा",
+                   "Automatically syncs Quiet Hours whenever phone DND or Sleep Mode is active"),
+                Prefs.QUIET_AUTO_SYNC_DND, this::refreshStats);
+        addSwitchRow(rulesCard,
+                tr("📊 लॉक स्क्रीन स्मार्ट चार्जिंग विजेट", "📊 Lock Screen Smart Charging Widget"),
+                tr("केवल चार्जिंग के दौरान लॉक स्क्रीन पर तापमान और समय का लाइव ग्राफ (अनप्लग पर 0 RAM)",
+                   "Shows live Temperature & ETA graph on Lock Screen while charging only (0 RAM unplugged)"),
+                Prefs.LOCKSCREEN_WIDGET_ENABLED, null);
 
         // Smart Alarm Logic Card (Gradual, Repeat Interval, Silent Mode Bypass)
         LinearLayout smartCard = addCard(col, dp(18), dp(16), dp(14));
@@ -1831,6 +1872,32 @@ public class MainActivity extends AppCompatActivity {
         openNotificationSettings();
     }
 
+    private void openSettingsTab() {
+        currentTabId = R.id.nav_settings;
+        if (tabMonitor != null) tabMonitor.setVisibility(View.GONE);
+        if (tabAlarms != null) tabAlarms.setVisibility(View.GONE);
+        if (tabSafety != null) tabSafety.setVisibility(View.GONE);
+        if (tabHistory != null) tabHistory.setVisibility(View.GONE);
+        if (tabSettings != null) {
+            tabSettings.setVisibility(View.VISIBLE);
+            int animMs = DeviceCompat.tabAnimDurationMs(this);
+            if (animMs > 0) {
+                tabSettings.setAlpha(0f);
+                tabSettings.animate().alpha(1f).setDuration(animMs).start();
+            } else {
+                tabSettings.setAlpha(1f);
+            }
+        }
+        updateSettingsTopBtnStyle(true);
+        VoiceGuideManager.speakTabGuide(this, R.id.nav_settings);
+    }
+
+    private void updateSettingsTopBtnStyle(boolean active) {
+        if (settingsTopBtn == null) return;
+        settingsTopBtn.setBackgroundTintList(ColorStateList.valueOf(active ? primaryContainer : bgTile));
+        settingsTopBtn.setTextColor(active ? onPrimaryContainer : textPrimary);
+    }
+
     private Bundle makeVoiceVolumeBundle() {
         Bundle b = new Bundle();
         b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(this));
@@ -1943,7 +2010,7 @@ public class MainActivity extends AppCompatActivity {
             first.setFocusable(true);
             first.setOnClickListener(v -> {
                 try {
-                    if (!DeviceCompat.isLowSpecDevice(this)) {
+                    if (DeviceCompat.isSafeForTransitions(this)) {
                         android.transition.TransitionManager.beginDelayedTransition(container);
                     }
                 } catch (Exception ignored) {}
@@ -2039,7 +2106,18 @@ public class MainActivity extends AppCompatActivity {
             if (removePhotoBtn != null) {
                 removePhotoBtn.setVisibility(hasPhoto ? View.VISIBLE : View.GONE);
             }
-            if (monitorProfileBar != null && monitorAvatarView != null && monitorGreetingBanner != null) {
+            if (topProfileAvatar != null) {
+                if (bmp != null) {
+                    topProfileAvatar.clearColorFilter();
+                    topProfileAvatar.setImageBitmap(bmp);
+                    topProfileAvatar.setPadding(0, 0, 0, 0);
+                } else {
+                    topProfileAvatar.setImageResource(android.R.drawable.ic_menu_myplaces);
+                    topProfileAvatar.setColorFilter(onPrimaryContainer);
+                    topProfileAvatar.setPadding(dp(6), dp(6), dp(6), dp(6));
+                }
+            }
+            if (false && monitorProfileBar != null && monitorAvatarView != null && monitorGreetingBanner != null) {
                 String g = Prefs.formatUserGreeting(this);
                 if (!hasPhoto && g.isEmpty()) {
                     monitorProfileBar.setVisibility(View.GONE);
@@ -2603,9 +2681,13 @@ public class MainActivity extends AppCompatActivity {
         pillBg.setStroke(dp(1), active ? ACCENT_GREEN : strokeClr);
         statusPill.setBackground(pillBg);
         boolean devModePill = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
-        statusPill.setText(devModePill
-                ? (active ? "⚡ ACTIVE" : "0 RAM")
-                : (active ? tr("चार्जिंग", "Charging") : tr("स्टैंडबाय", "Standby")));
+        if (devModePill) {
+            statusPill.setText(active ? "⚡" : "0R");
+            statusPill.setTextColor(active ? ACCENT_GREEN : textSub);
+        } else {
+            statusPill.setText(active ? "⚡" : "●");
+            statusPill.setTextColor(active ? ACCENT_GREEN : textSub);
+        }
         statusPill.setTextColor(active ? ACCENT_GREEN : textSub);
 
         if (ramStatusText != null) {

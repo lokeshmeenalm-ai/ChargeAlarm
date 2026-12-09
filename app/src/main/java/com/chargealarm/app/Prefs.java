@@ -1,6 +1,8 @@
 package com.chargealarm.app;
 
 import android.content.Context;
+import android.os.Build;
+import android.app.NotificationManager;
 import android.app.KeyguardManager;
 import android.content.SharedPreferences;
 
@@ -61,6 +63,8 @@ public class Prefs {
     public static final String AMOLED_DARK_MODE = "amoled_dark_mode";
     public static final String ALARM_VOLUME = "alarm_volume";
     public static final String VOICE_VOLUME = "voice_volume";
+    public static final String QUIET_AUTO_SYNC_DND = "quiet_auto_sync_dnd";
+    public static final String LOCKSCREEN_WIDGET_ENABLED = "lockscreen_widget_enabled";
     public static final String LAST_UNPLUG_PCT = "last_unplug_pct";
     public static final String LAST_UNPLUG_TIME = "last_unplug_time";
     public static final String RISING_VOLUME = "rising_volume";
@@ -139,6 +143,8 @@ public class Prefs {
         if (!p.contains(AMOLED_DARK_MODE)) e.putBoolean(AMOLED_DARK_MODE, false);
         if (!p.contains(ALARM_VOLUME)) e.putInt(ALARM_VOLUME, 100);
         if (!p.contains(VOICE_VOLUME)) e.putInt(VOICE_VOLUME, 100);
+        if (!p.contains(QUIET_AUTO_SYNC_DND)) e.putBoolean(QUIET_AUTO_SYNC_DND, true);
+        if (!p.contains(LOCKSCREEN_WIDGET_ENABLED)) e.putBoolean(LOCKSCREEN_WIDGET_ENABLED, true);
         if (!p.contains(RISING_VOLUME)) e.putBoolean(RISING_VOLUME, true);
         if (!p.contains(FLASHLIGHT_ENABLED)) e.putBoolean(FLASHLIGHT_ENABLED, false);
         if (!p.contains(AUTO_STOP_SECONDS)) e.putInt(AUTO_STOP_SECONDS, 120);
@@ -210,8 +216,29 @@ public class Prefs {
         return get(c).getBoolean(DARK_MODE, true);
     }
 
+    public static boolean isSystemDndOrSleepActive(Context c) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                NotificationManager nm = (NotificationManager) c.getApplicationContext()
+                        .getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    int filter = nm.getCurrentInterruptionFilter();
+                    if (filter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                            || filter == NotificationManager.INTERRUPTION_FILTER_NONE
+                            || filter == NotificationManager.INTERRUPTION_FILTER_ALARMS) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
     public static boolean isQuietNow(Context c) {
         SharedPreferences p = get(c);
+        if (p.getBoolean(QUIET_AUTO_SYNC_DND, true) && isSystemDndOrSleepActive(c)) {
+            return true;
+        }
         if (!p.getBoolean(QUIET_HOURS_ENABLED, false)) return false;
         return isHourInRange(p.getInt(QUIET_START_HOUR, 23), p.getInt(QUIET_END_HOUR, 7));
     }

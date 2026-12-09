@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.speech.tts.TextToSpeech;
 import android.os.Vibrator;
 import android.os.VibrationEffect;
@@ -166,7 +167,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         if (wantMotion && !sensorRegistered) {
             Sensor accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
             if (accel != null) {
-                sensorManager.registerListener(this, accel, SensorManager.SENSOR_DELAY_UI);
+                sensorManager.registerListener(this, accel, DeviceCompat.sensorSamplingDelay(this));
                 sensorRegistered = true;
                 acquireMotionWakeLock();
             }
@@ -339,6 +340,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         cancelGraceCountdown();
         stopServiceAlarmPlayback();
         releaseMotionWakeLock();
+        LockScreenChartRenderer.clear();
         if (!BatteryInfo.read(this).charging) ChargerTriggerJobService.schedule(this);
         saveHistoryOnce();
         prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
@@ -359,6 +361,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         cancelGraceCountdown();
         stopServiceAlarmPlayback();
         releaseMotionWakeLock();
+        LockScreenChartRenderer.clear();
         saveHistoryOnce();
         prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
         if (registered) {
