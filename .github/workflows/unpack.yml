@@ -1,0 +1,23 @@
+name: Unpack Project Files
+on:
+  push:
+    paths:
+      - 'setup_project.sh'
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run setup_project.sh
+        run: |
+          bash setup_project.sh
+          rm -f setup_project.sh
+      - name: Commit and push v9.0 updates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "v9.0: Grace period, lock-only guard, lockscreen TTS fix, motion sensitivity, clean UI & Developer Options"
+          git push
