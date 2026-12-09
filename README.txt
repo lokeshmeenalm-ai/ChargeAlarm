@@ -10,3 +10,4 @@ What's New in 7.0:
 - Preserves all v5.0 & v6.0 features with strict Zero-RAM auto start/stop architecture
 v9.0: Grace period, lock-only guard, lock-screen TTS, motion tuning, Developer Options
 v10.0: Service-level lock-screen alarm & TTS, User Profile, Guided Mode, Active Status Dashboard, Low-RAM DeviceCompat
+v11.0: Home layout overlap fix, 2-section History, upgraded Profile with Gallery Photo & custom greetings, 6 Material You palettes & Pure Black AMOLED dark mode.
