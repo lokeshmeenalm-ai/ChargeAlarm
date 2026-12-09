@@ -868,5 +868,3 @@ ma_p.write_text(ma_txt, encoding="utf-8")
 
 print("All v11.0 Master Update patches applied cleanly!")
 EOF_V11
-    p = pathlib.Path(path_str)
-    txt = p.read_text(encoding="utf-8")
