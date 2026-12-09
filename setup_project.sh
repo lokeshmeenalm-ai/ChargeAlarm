@@ -350,13 +350,6 @@ patch_file("app/src/main/java/com/chargealarm/app/MainActivity.java", [
         "private TextView customAlertModeLabel, motionSensLabel;"
     ),
     (
-        '        appSub.setText(tr("ज़ीरो-रैम • Material You v8.5", "Zero-RAM • Material You v8.5"));',
-        '        boolean devMode = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);\n'
-        '        appSub.setText(devMode\n'
-        '                ? tr("ज़ीरो-रैम • Material You v9.0", "Zero-RAM • Material You v9.0")\n'
-        '                : tr("स्मार्ट बैटरी सुरक्षा", "Smart Battery Protection"));'
-    ),
-    (
         '        ramStatusText.setBackground(rbg);\n'
         '        autoCard.addView(ramStatusText);',
         '        ramStatusText.setBackground(rbg);\n'
@@ -437,7 +430,16 @@ patch_file("app/src/main/java/com/chargealarm/app/MainActivity.java", [
 
 # Add Developer Options card at end of buildSettingsTab() + hide 0 RAM / Zero-RAM Idle in refreshStats() + polish Hindi labels
 ma_txt = ma_p.read_text(encoding="utf-8")
-
+ma_txt, n_sub = re.subn(
+    r'appSub\.setText\(tr\("[^"]*",\s*"Zero-RAM[^"]*"\)\);',
+    'boolean devMode = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);\n'
+    '        appSub.setText(devMode\n'
+    '                ? tr("ज़ीरो-रैम • Material You v9.0", "Zero-RAM • Material You v9.0")\n'
+    '                : tr("स्मार्ट बैटरी सुरक्षा", "Smart Battery Protection"));',
+    ma_txt,
+    count=1
+)
+assert n_sub == 1, "appSub anchor not found"
 # Add Developer Options card right before return sv; in buildSettingsTab()
 notif_btn_anchor = "openNotificationSettings());"
 pos_nb = ma_txt.find(notif_btn_anchor)
