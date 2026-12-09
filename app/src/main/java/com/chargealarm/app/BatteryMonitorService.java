@@ -7,6 +7,16 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.speech.tts.TextToSpeech;
+import android.os.Vibrator;
+import android.os.VibrationEffect;
+import android.os.Bundle;
+import android.net.Uri;
+import android.media.RingtoneManager;
+import android.media.MediaPlayer;
+import android.media.AudioManager;
+import android.media.AudioFocusRequest;
+import android.media.AudioAttributes;
 import android.os.Looper;
 import android.os.Handler;
 import android.content.Intent;
@@ -31,6 +41,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     public static final String ACTION_START = "ACTION_START";
     public static final String ACTION_STOP = "ACTION_STOP";
     public static final String ACTION_THEFT = "ACTION_THEFT";
+    public static final String ACTION_STOP_ALARM = "com.chargealarm.app.STOP_ALARM";
 
     private static final String CH_MONITOR = "charging_monitor";
     private static final String CH_ALARM = "charging_alarm";
@@ -48,6 +59,13 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private boolean graceActive = false;
     private int graceRemaining = 0;
     private int motionHitCount = 0;
+    private MediaPlayer svcPlayer;
+    private Vibrator svcVibrator;
+    private TextToSpeech svcTts;
+    private PowerManager.WakeLock svcAlarmWakeLock;
+    private AudioManager svcAudioManager;
+    private AudioFocusRequest svcFocusRequest;
+    private final Handler svcAlarmHandler = new Handler(Looper.getMainLooper());
     private long motionWindowStart = 0L;
     private boolean sensorRegistered = false;
     private boolean targetFired, fullFired, overFired, tempFired, slowFired, motionFired, nightFired;
@@ -80,6 +98,13 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : ACTION_START;
+        if (ACTION_STOP_ALARM.equals(action)) {
+            stopServiceAlarmPlayback();
+            if (!BatteryInfo.read(this).charging) {
+                stopMonitoring();
+            }
+            return START_NOT_STICKY;
+        }
         if (ACTION_STOP.equals(action)) {
             stopMonitoring();
             return START_NOT_STICKY;
@@ -312,6 +337,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private void stopMonitoring() {
         monitoringActive = false;
         cancelGraceCountdown();
+        stopServiceAlarmPlayback();
         releaseMotionWakeLock();
         if (!BatteryInfo.read(this).charging) ChargerTriggerJobService.schedule(this);
         saveHistoryOnce();
@@ -331,6 +357,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     @Override
     public void onDestroy() {
         cancelGraceCountdown();
+        stopServiceAlarmPlayback();
         releaseMotionWakeLock();
         saveHistoryOnce();
         prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
@@ -485,7 +512,9 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         boolean isCritical = "theft".equals(type) || "motion".equals(type) || "temp".equals(type);
         boolean quiet = !isCritical && Prefs.isQuietNow(this);
 
+        startServiceAlarmPlayback(type, value, quiet);
         Intent alarmIntent = new Intent(this, AlarmActivity.class);
+        alarmIntent.putExtra("handled_by_service", true);
         alarmIntent.putExtra("percent", value);
         alarmIntent.putExtra("type", type);
         alarmIntent.putExtra("quiet", quiet);
@@ -528,6 +557,112 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             case "test": return hi ? ("टेस्ट अलार्म (" + value + "%)") : ("Test Alarm (" + value + "%)");
             default: return hi ? ("निर्धारित स्तर पूरा: " + value + "%") : (value + "% Target Reached");
         }
+    }
+
+    private void startServiceAlarmPlayback(String type, int value, boolean quiet) {
+        stopServiceAlarmPlayback();
+        if (quiet) return;
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                svcAlarmWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ChargeAlarm:SvcAlarmWL");
+                svcAlarmWakeLock.setReferenceCounted(false);
+                svcAlarmWakeLock.acquire(130_000L);
+            }
+        } catch (Exception ignored) {}
+        try {
+            svcAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (svcAudioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                AudioAttributes aa = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build();
+                svcFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                        .setAudioAttributes(aa).build();
+                svcAudioManager.requestAudioFocus(svcFocusRequest);
+            }
+        } catch (Exception ignored) {}
+        try {
+            String customUri = prefs.getString(Prefs.ALARM_RINGTONE_URI, "");
+            Uri uri = !customUri.isEmpty() ? Uri.parse(customUri) : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+            if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+            if (uri != null) {
+                svcPlayer = new MediaPlayer();
+                svcPlayer.setDataSource(this, uri);
+                svcPlayer.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build());
+                svcPlayer.setLooping(true);
+                svcPlayer.prepare();
+                boolean rising = prefs.getBoolean(Prefs.RISING_VOLUME, true);
+                if (rising) {
+                    svcPlayer.setVolume(0.25f, 0.25f);
+                    svcAlarmHandler.postDelayed(() -> { try { if (svcPlayer != null) svcPlayer.setVolume(0.6f, 0.6f); } catch (Exception ignored) {} }, 2500L);
+                    svcAlarmHandler.postDelayed(() -> { try { if (svcPlayer != null) svcPlayer.setVolume(1.0f, 1.0f); } catch (Exception ignored) {} }, 5500L);
+                } else {
+                    svcPlayer.setVolume(1.0f, 1.0f);
+                }
+                svcPlayer.start();
+            }
+        } catch (Exception ignored) {}
+        try {
+            if (prefs.getBoolean(Prefs.VIBRATE_ENABLED, true)) {
+                svcVibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                long[] pat = Prefs.getVibrationPattern(this);
+                if (svcVibrator != null && svcVibrator.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        svcVibrator.vibrate(VibrationEffect.createWaveform(pat, 0));
+                    } else {
+                        svcVibrator.vibrate(pat, 0);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        try {
+            boolean skipVoice = "milestone".equals(type) && prefs.getInt(Prefs.CUSTOM_ALERT_MODE, 0) == 1;
+            if (!skipVoice && prefs.getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) {
+                final boolean isSecurity = "theft".equals(type) || "motion".equals(type);
+                svcTts = new TextToSpeech(getApplicationContext(), status -> {
+                    if (status == TextToSpeech.SUCCESS && svcTts != null) {
+                        VoiceAnnouncer.applySettings(this, svcTts);
+                        try {
+                            svcTts.setAudioAttributes(new AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_ALARM)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build());
+                        } catch (Exception ignored) {}
+                        final String msg = VoiceAnnouncer.alarmSpokenText(this, type, value);
+                        final Bundle params = new Bundle();
+                        params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM);
+                        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f);
+                        svcTts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "svc_alarm_tts");
+                        if (isSecurity) {
+                            Runnable rep = new Runnable() {
+                                @Override public void run() {
+                                    if (svcTts != null) {
+                                        svcTts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "svc_alarm_tts_rep");
+                                        svcAlarmHandler.postDelayed(this, 7000L);
+                                    }
+                                }
+                            };
+                            svcAlarmHandler.postDelayed(rep, 7000L);
+                        }
+                    }
+                });
+            }
+        } catch (Exception ignored) {}
+        int autoStopSec = Math.max(15, prefs.getInt(Prefs.AUTO_STOP_SECONDS, 120));
+        svcAlarmHandler.postDelayed(this::stopServiceAlarmPlayback, autoStopSec * 1000L);
+    }
+
+    private void stopServiceAlarmPlayback() {
+        svcAlarmHandler.removeCallbacksAndMessages(null);
+        try { if (svcPlayer != null) { if (svcPlayer.isPlaying()) svcPlayer.stop(); svcPlayer.release(); svcPlayer = null; } } catch (Exception ignored) { svcPlayer = null; }
+        try { if (svcVibrator != null) { svcVibrator.cancel(); svcVibrator = null; } } catch (Exception ignored) { svcVibrator = null; }
+        try { if (svcTts != null) { svcTts.stop(); svcTts.shutdown(); svcTts = null; } } catch (Exception ignored) { svcTts = null; }
+        try { if (svcAudioManager != null && svcFocusRequest != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { svcAudioManager.abandonAudioFocusRequest(svcFocusRequest); } } catch (Exception ignored) {}
+        try { if (svcAlarmWakeLock != null && svcAlarmWakeLock.isHeld()) svcAlarmWakeLock.release(); } catch (Exception ignored) {}
     }
 
     private Notification monitorNotification(BatteryInfo b) {

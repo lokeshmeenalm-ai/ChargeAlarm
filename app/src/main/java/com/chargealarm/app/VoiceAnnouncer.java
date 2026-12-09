@@ -100,6 +100,13 @@ public class VoiceAnnouncer {
         } catch (Exception ignored) {}
     }
 
+    private static String withGreeting(Context c, String msg) {
+        if (c == null || msg == null) return msg;
+        String g = Prefs.formatUserGreeting(c);
+        if (g.isEmpty()) return msg;
+        return g + ", " + msg;
+    }
+
     public static String connectedText(Context c, int etaTarget, int targetPct, int etaFull) {
         if (Prefs.isHindi(c)) {
             String base = "नमस्ते, आपका चार्जर जुड़ गया है। अब बैटरी चार्ज हो रही है।";
@@ -113,21 +120,21 @@ public class VoiceAnnouncer {
     }
 
     public static String disconnectedText(Context c) {
-        return Prefs.isHindi(c)
+        return withGreeting(c, Prefs.isHindi(c)
                 ? "चार्जर हटा दिया गया है, चार्जिंग बंद हो गई है।"
-                : "Charger disconnected. Charging has stopped.";
+                : "Charger disconnected. Charging has stopped.");
     }
 
     public static String cooldownText(Context c) {
-        return Prefs.isHindi(c)
+        return withGreeting(c, Prefs.isHindi(c)
                 ? "अब आपका फोन सामान्य तापमान पर आ गया है, चार्जिंग सुरक्षित रूप से चल रही है।"
-                : "Your phone has cooled down to a safe temperature. Charging is continuing safely.";
+                : "Your phone has cooled down to a safe temperature. Charging is continuing safely.");
     }
 
     public static String repeatReminderText(Context c, int pct) {
-        return Prefs.isHindi(c)
+        return withGreeting(c, Prefs.isHindi(c)
                 ? ("कृपया ध्यान दें, बैटरी " + pct + " प्रतिशत तक चार्ज हो चुकी है। सुरक्षित रहने के लिए कृपया चार्जर हटा लें।")
-                : ("Gentle reminder: battery is at " + pct + " percent. Please unplug your charger.");
+                : ("Gentle reminder: battery is at " + pct + " percent. Please unplug your charger."));
     }
 
     public static String testVoiceSample(Context c) {
@@ -137,18 +144,22 @@ public class VoiceAnnouncer {
     }
 
     public static String lowBatteryText(Context c, int pct) {
-        return Prefs.isHindi(c)
+        return withGreeting(c, Prefs.isHindi(c)
                 ? ("कृपया ध्यान दें, बैटरी कम होकर " + pct + " प्रतिशत रह गई है, कृपया फोन को चार्ज पर लगा लें।")
-                : ("Attention please, battery has dropped to " + pct + " percent. Please connect your charger.");
+                : ("Attention please, battery has dropped to " + pct + " percent. Please connect your charger."));
     }
 
     public static String standbyDrainText(Context c, int dropPct) {
-        return Prefs.isHindi(c)
+        return withGreeting(c, Prefs.isHindi(c)
                 ? ("कृपया ध्यान दें, स्क्रीन बंद होने पर बैटरी अचानक " + dropPct + " प्रतिशत घट गई है। कृपया फोन की जाँच करें या चार्ज पर लगा लें।")
-                : ("Attention please, abnormal standby drain of " + dropPct + " percent detected.");
+                : ("Attention please, abnormal standby drain of " + dropPct + " percent detected."));
     }
 
     public static String alarmSpokenText(Context c, String type, int value) {
+        return withGreeting(c, alarmSpokenBody(c, type, value));
+    }
+
+    private static String alarmSpokenBody(Context c, String type, int value) {
         if (Prefs.isHindi(c)) {
             switch (type) {
                 case "full": return "कृपया ध्यान दें, बैटरी पूरी हो गई है, सुरक्षित रहने के लिए चार्जर हटा लें।";

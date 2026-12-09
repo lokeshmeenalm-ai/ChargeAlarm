@@ -85,12 +85,13 @@ public class AlarmActivity extends AppCompatActivity {
         quietMode = getIntent().getBooleanExtra("quiet", false);
         if (type == null) type = "charge";
 
-        boolean shouldPlayAudio = !quietMode && canPlaySoundNow();
+        boolean handledBySvc = getIntent() != null && getIntent().getBooleanExtra("handled_by_service", false);
+        boolean shouldPlayAudio = !handledBySvc && !quietMode && canPlaySoundNow();
         if (shouldPlayAudio) {
             startAlarmSound();
             startVoiceAnnouncement();
         }
-        startVibration();
+        if (!handledBySvc) startVibration();
         startFlashlight();
         scheduleAutoStop();
         buildUi();
@@ -446,6 +447,11 @@ public class AlarmActivity extends AppCompatActivity {
     }
 
     private void stopAll() {
+        try {
+            Intent stopSvc = new Intent(this, BatteryMonitorService.class);
+            stopSvc.setAction(BatteryMonitorService.ACTION_STOP_ALARM);
+            startService(stopSvc);
+        } catch (Exception ignored) {}
         try { if (alarmWakeLock != null && alarmWakeLock.isHeld()) alarmWakeLock.release(); } catch (Exception ignored) {}
         handler.removeCallbacksAndMessages(null);
         try { if (player != null) { player.stop(); player.release(); player = null; } } catch (Exception ignored) {}

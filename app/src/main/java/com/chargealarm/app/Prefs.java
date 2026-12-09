@@ -51,6 +51,9 @@ public class Prefs {
     public static final String MOTION_SENSITIVITY = "motion_sensitivity";
     public static final String MOTION_DELAY_SECONDS = "motion_delay_seconds";
     public static final String DEVELOPER_OPTIONS_ENABLED = "developer_options_enabled";
+    public static final String USER_NAME = "user_name";
+    public static final String USER_SALUTATION_MODE = "user_salutation_mode";
+    public static final String GUIDED_MODE_ENABLED = "guided_mode_enabled";
     public static final String LAST_UNPLUG_PCT = "last_unplug_pct";
     public static final String LAST_UNPLUG_TIME = "last_unplug_time";
     public static final String RISING_VOLUME = "rising_volume";
@@ -119,6 +122,9 @@ public class Prefs {
         if (!p.contains(MOTION_SENSITIVITY)) e.putInt(MOTION_SENSITIVITY, 1);
         if (!p.contains(MOTION_DELAY_SECONDS)) e.putInt(MOTION_DELAY_SECONDS, 5);
         if (!p.contains(DEVELOPER_OPTIONS_ENABLED)) e.putBoolean(DEVELOPER_OPTIONS_ENABLED, false);
+        if (!p.contains(USER_NAME)) e.putString(USER_NAME, "");
+        if (!p.contains(USER_SALUTATION_MODE)) e.putInt(USER_SALUTATION_MODE, 0);
+        if (!p.contains(GUIDED_MODE_ENABLED)) e.putBoolean(GUIDED_MODE_ENABLED, false);
         if (!p.contains(RISING_VOLUME)) e.putBoolean(RISING_VOLUME, true);
         if (!p.contains(FLASHLIGHT_ENABLED)) e.putBoolean(FLASHLIGHT_ENABLED, false);
         if (!p.contains(AUTO_STOP_SECONDS)) e.putInt(AUTO_STOP_SECONDS, 120);
@@ -139,6 +145,25 @@ public class Prefs {
         if (!p.contains(DARK_MODE)) e.putBoolean(DARK_MODE, true);
         if (!p.contains(DYNAMIC_COLOR_ENABLED)) e.putBoolean(DYNAMIC_COLOR_ENABLED, true);
         e.apply();
+    }
+
+    public static String formatUserGreeting(Context c) {
+        try {
+            SharedPreferences p = get(c);
+            String raw = p.getString(USER_NAME, "");
+            String name = raw == null ? "" : raw.trim();
+            int mode = p.getInt(USER_SALUTATION_MODE, 0);
+            boolean hi = isHindi(c);
+            if (name.isEmpty()) {
+                if (mode == 1) return hi ? "सर" : "Sir";
+                if (mode == 2) return hi ? "मैडम" : "Ma'am";
+                return "";
+            }
+            if (mode == 1) return hi ? (name + " सर") : ("Sir " + name);
+            if (mode == 2) return hi ? (name + " मैडम") : ("Ma'am " + name);
+            if (mode == 3) return name;
+            return hi ? (name + " जी") : name;
+        } catch (Exception e) { return ""; }
     }
 
     public static boolean isHindi(Context c) {

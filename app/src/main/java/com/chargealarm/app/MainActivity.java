@@ -91,6 +91,8 @@ public class MainActivity extends AppCompatActivity {
     private boolean closeReceiverRegistered = false;
     private int currentTabId = R.id.nav_monitor;
     private TextView customAlertModeLabel, motionSensLabel;
+    private TextView activeDashSafety, activeDashAlarms, activeDashVoice;
+    private TextView profileSummaryLabel;
 
     private final BroadcastReceiver closeAppReceiver = new BroadcastReceiver() {
         @Override
@@ -196,6 +198,7 @@ public class MainActivity extends AppCompatActivity {
             closeReceiverRegistered = false;
         }
         try { if (voiceQueryTts != null) { voiceQueryTts.stop(); voiceQueryTts.shutdown(); } } catch (Exception ignored) {}
+        VoiceGuideManager.stop();
         super.onDestroy();
     }
 
@@ -228,7 +231,7 @@ public class MainActivity extends AppCompatActivity {
         TextView appSub = new TextView(this);
         boolean devMode = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
         appSub.setText(devMode
-                ? tr("ज़ीरो-रैम • Material You v9.0", "Zero-RAM • Material You v9.0")
+                ? tr("ज़ीरो-रैम • Material You v10.0", "Zero-RAM • Material You v9.0")
                 : tr("स्मार्ट बैटरी सुरक्षा", "Smart Battery Protection"));
         appSub.setTextSize(11.5f);
         appSub.setTextColor(textSub);
@@ -323,8 +326,14 @@ public class MainActivity extends AppCompatActivity {
             tabSettings.setVisibility(next == tabSettings ? View.VISIBLE : View.GONE);
 
             // Smooth Material 3 micro-animation on tab switch
-            next.setAlpha(0f);
-            next.animate().alpha(1f).setDuration(180).start();
+            int animMs = DeviceCompat.tabAnimDurationMs(this);
+            if (animMs > 0) {
+                next.setAlpha(0f);
+                next.animate().alpha(1f).setDuration(animMs).start();
+            } else {
+                next.setAlpha(1f);
+            }
+            VoiceGuideManager.speakTabGuide(this, id);
 
             if (id == R.id.nav_history) renderHistory();
             if (id == R.id.nav_safety) { updatePermissionButtons(); updateScheduleSummary(); }
@@ -374,6 +383,26 @@ public class MainActivity extends AppCompatActivity {
         col.addView(gaugeWrap);
 
         // Dual ETA Row (Target % ETA + 100% Full Charge ETA)
+        LinearLayout dashCard = addCard(col, dp(14), dp(10), dp(8));
+        TextView dashTitle = new TextView(this);
+        dashTitle.setText(tr("एक्टिव स्टेटस डैशबोर्ड", "Active Status Dashboard"));
+        dashTitle.setTextSize(13f);
+        dashTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        dashTitle.setTextColor(accentPrimary);
+        dashCard.addView(dashTitle);
+        activeDashSafety = new TextView(this);
+        activeDashSafety.setTextSize(11.5f); activeDashSafety.setTextColor(textPrimary);
+        activeDashSafety.setPadding(0, dp(4), 0, dp(1));
+        dashCard.addView(activeDashSafety);
+        activeDashAlarms = new TextView(this);
+        activeDashAlarms.setTextSize(11.5f); activeDashAlarms.setTextColor(textPrimary);
+        activeDashAlarms.setPadding(0, dp(1), 0, dp(1));
+        dashCard.addView(activeDashAlarms);
+        activeDashVoice = new TextView(this);
+        activeDashVoice.setTextSize(11.5f); activeDashVoice.setTextColor(textSub);
+        activeDashVoice.setPadding(0, dp(1), 0, 0);
+        dashCard.addView(activeDashVoice);
+
         LinearLayout etaRow = new LinearLayout(this);
         etaRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
@@ -614,6 +643,12 @@ public class MainActivity extends AppCompatActivity {
         overlayBtn = makePillOutlinedButton(tr("ऑटो-ओपन परमिशन चालू करें", "Enable Auto-Open Permission"));
         overlayBtn.setOnClickListener(v -> openOverlaySettings());
         autoCard.addView(overlayBtn);
+
+        if (Build.VERSION.SDK_INT >= 34) {
+            MaterialButton fsiBtn = makePillOutlinedButton(tr("लॉक स्क्रीन अलार्म अनुमति (Android 14+)", "Lock-Screen Alarm Permission (Android 14+)"));
+            fsiBtn.setOnClickListener(v -> openFullScreenIntentSettings());
+            autoCard.addView(fsiBtn);
+        }
 
         battOptBtn = makePillOutlinedButton(tr("बैटरी ऑप्टिमाइज़ेशन बंद करें", "Disable Battery Optimization"));
         battOptBtn.setOnClickListener(v -> openBatterySettings());
@@ -885,6 +920,56 @@ public class MainActivity extends AppCompatActivity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(16), dp(6), dp(16), dp(56));
         sv.addView(col);
+
+        // 0. User Profile & Personalized Greeting Card
+        LinearLayout profileCard = addCard(col, dp(18), dp(16), dp(14));
+        addCardHeader(profileCard,
+                tr("यूज़र प्रोफ़ाइल (नाम व संबोधन)", "User Profile (Name & Salutation)"),
+                tr("ऐप अलार्म और अनाउंसमेंट में आपका नाम लेकर पुकारेगा",
+                   "App will address you by name during voice alerts"));
+        profileSummaryLabel = new TextView(this);
+        profileSummaryLabel.setTextSize(13f);
+        profileSummaryLabel.setTextColor(accentPrimary);
+        profileSummaryLabel.setPadding(0, dp(2), 0, dp(8));
+        updateProfileSummaryLabel();
+        profileCard.addView(profileSummaryLabel);
+
+        LinearLayout profBtns = new LinearLayout(this);
+        profBtns.setOrientation(LinearLayout.HORIZONTAL);
+        MaterialButton editNameBtn = makePillOutlinedButton(tr("नाम दर्ज करें / बदलें", "Set / Edit Name"));
+        editNameBtn.setOnClickListener(v -> showUserNameDialog());
+        LinearLayout.LayoutParams pnLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        pnLp.rightMargin = dp(6);
+        profBtns.addView(editNameBtn, pnLp);
+
+        MaterialButton salBtn = makePillOutlinedButton(tr("संबोधन चुनें", "Salutation"));
+        salBtn.setOnClickListener(v -> showSalutationDialog());
+        LinearLayout.LayoutParams psLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        psLp.leftMargin = dp(6);
+        profBtns.addView(salBtn, psLp);
+        profileCard.addView(profBtns);
+
+        // 0b. Interactive Guided Tutorial Mode Card
+        LinearLayout guideCard = addCard(col, dp(18), dp(16), dp(14));
+        addCardHeader(guideCard,
+                tr("गाइड मोड (वॉइस ट्यूटोरियल)", "Guided Tutorial Mode (Voice Guide)"),
+                tr("चालू करने पर ऐप हर फीचर और नए अपडेट को बोलकर समझाएगा",
+                   "Speaks clear explanations for every feature and new update"));
+        addSwitchRow(guideCard,
+                tr("गाइड मोड चालू करें", "Enable Voice Guide Mode"),
+                tr("टैब बदलने पर बोलकर जानकारी देगा (केवल ऐप खुले रहने पर)",
+                   "Announces tab & feature guides while app is open"),
+                Prefs.GUIDED_MODE_ENABLED, () -> {
+                    if (VoiceGuideManager.isEnabled(this)) {
+                        VoiceGuideManager.speakFullTutorial(this);
+                    } else {
+                        VoiceGuideManager.stop();
+                    }
+                    refreshStats();
+                });
+        MaterialButton playGuideBtn = makePillOutlinedButton(tr("🔊 पूरा ऐप ट्यूटोरियल सुनें", "🔊 Play Full App Guide"));
+        playGuideBtn.setOnClickListener(v -> VoiceGuideManager.speakFullTutorial(this));
+        guideCard.addView(playGuideBtn);
 
         // 1. Material You Appearance & Language Card
         LinearLayout appearCard = addCard(col, dp(18), dp(16), dp(14));
@@ -1451,6 +1536,99 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void openFullScreenIntentSettings() {
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                Intent i = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+                i.setData(Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+                return;
+            }
+        } catch (Exception ignored) {}
+        openNotificationSettings();
+    }
+
+    private void updateProfileSummaryLabel() {
+        if (profileSummaryLabel == null) return;
+        String g = Prefs.formatUserGreeting(this);
+        String ex = g.isEmpty()
+                ? tr("संबोधन सेट नहीं है (उदाहरण: लोकेश जी)", "No name set (Example: Lokesh)")
+                : tr("उदाहरण: \"" + g + ", चार्जर हटा दिया गया है!\"", "Preview: \"" + g + ", charger disconnected!\"");
+        profileSummaryLabel.setText(ex);
+    }
+
+    private void showUserNameDialog() {
+        EditText input = new EditText(this);
+        input.setHint(tr("अपना नाम लिखें (जैसे: लोकेश)", "Enter your name"));
+        input.setText(prefs.getString(Prefs.USER_NAME, ""));
+        input.setPadding(dp(18), dp(14), dp(18), dp(14));
+        new AlertDialog.Builder(this)
+                .setTitle(tr("यूज़र का नाम", "Your Name"))
+                .setView(input)
+                .setPositiveButton(tr("सेव करें", "Save"), (d, w) -> {
+                    prefs.edit().putString(Prefs.USER_NAME, input.getText().toString().trim()).apply();
+                    updateProfileSummaryLabel();
+                    refreshStats();
+                })
+                .setNegativeButton(tr("रद्द करें", "Cancel"), null)
+                .show();
+    }
+
+    private void showSalutationDialog() {
+        String raw = prefs.getString(Prefs.USER_NAME, "").trim();
+        String n = raw.isEmpty() ? tr("लोकेश", "User") : raw;
+        String[] opts = new String[]{
+                n + tr(" जी", " (Direct)"),
+                tr("सर (" + n + " सर)", "Sir"),
+                tr("मैडम (" + n + " मैडम)", "Ma'am"),
+                tr("केवल नाम (" + n + ")", "Name Only (" + n + ")")
+        };
+        int cur = prefs.getInt(Prefs.USER_SALUTATION_MODE, 0);
+        new AlertDialog.Builder(this)
+                .setTitle(tr("संबोधन चुनें", "Choose Salutation"))
+                .setSingleChoiceItems(opts, cur, (d, which) -> {
+                    prefs.edit().putInt(Prefs.USER_SALUTATION_MODE, which).apply();
+                    updateProfileSummaryLabel();
+                    refreshStats();
+                    d.dismiss();
+                })
+                .setNegativeButton(tr("रद्द करें", "Cancel"), null)
+                .show();
+    }
+
+    private void updateActiveDashboard() {
+        if (activeDashSafety == null) return;
+        try {
+            StringBuilder s = new StringBuilder();
+            if (prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false)) s.append(tr("मोशन ✓  ", "Motion ✓  "));
+            if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) s.append(tr("एंटी-थेफ्ट ✓  ", "Anti-Theft ✓  "));
+            if (prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true)) s.append(tr("लॉक-ओनली ✓  ", "Lock-Only ✓  "));
+            if (prefs.getBoolean(Prefs.INTRUDER_SELFIE_ENABLED, false)) s.append(tr("सेल्फी ✓", "Selfie ✓"));
+            activeDashSafety.setText(tr("सुरक्षा: ", "Safety: ")
+                    + (s.length() > 0 ? s.toString().trim() : tr("कोई सुरक्षा चालू नहीं", "None active")));
+
+            StringBuilder a = new StringBuilder();
+            if (prefs.getBoolean(Prefs.MONITOR_ENABLED, true)) {
+                a.append(tr("टारगेट ", "Target ")).append(Prefs.effectiveTargetPercent(this)).append("% ✓  ");
+            }
+            if (prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true)) a.append(tr("फुल 100% ✓  ", "Full 100% ✓  "));
+            if (prefs.getBoolean(Prefs.CUSTOM_ALERTS_ENABLED, true)) a.append(tr("कस्टम % ✓  ", "Custom % ✓  "));
+            if (prefs.getBoolean(Prefs.TEMP_WARNING_ENABLED, true)) a.append(tr("ओवरहीट ✓", "Overheat ✓"));
+            activeDashAlarms.setText(tr("अलार्म: ", "Alarms: ")
+                    + (a.length() > 0 ? a.toString().trim() : tr("बंद", "Off")));
+
+            boolean vOn = prefs.getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true);
+            String g = Prefs.formatUserGreeting(this);
+            String vTxt = vOn
+                    ? (tr("वॉइस अलर्ट चालू", "Voice On")
+                        + (g.isEmpty() ? "" : " (" + g + ")")
+                        + (prefs.getBoolean(Prefs.PLUG_VOICE_ENABLED, true) ? tr(" • प्लग अलर्ट ✓", " • Plug ✓") : "")
+                        + (VoiceGuideManager.isEnabled(this) ? tr(" • गाइड ✓", " • Guide ✓") : ""))
+                    : tr("वॉइस अलर्ट बंद", "Voice Off");
+            activeDashVoice.setText(tr("वॉइस: ", "Voice: ") + vTxt);
+        } catch (Throwable ignored) {}
+    }
+
     private void updateMotionSensLabel() {
         if (motionSensLabel == null) return;
         int s = prefs.getInt(Prefs.MOTION_SENSITIVITY, 1);
@@ -1695,7 +1873,7 @@ public class MainActivity extends AppCompatActivity {
         statsTicker = new Runnable() {
             @Override public void run() {
                 refreshStats();
-                handler.postDelayed(this, 2000);
+                handler.postDelayed(this, DeviceCompat.statsRefreshIntervalMs(MainActivity.this));
             }
         };
         handler.post(statsTicker);
@@ -1724,6 +1902,7 @@ public class MainActivity extends AppCompatActivity {
         String schedTag = Prefs.isInScheduleWindow(this) ? " 📅" : "";
         String sub = b.charging ? (tr("टारगेट: ", "Target: ") + target + "%" + schedTag) : (prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false) ? tr("ज़ीरो-रैम आइडल", "Zero-RAM Idle") : tr("चार्जर नहीं लगा", "Not Charging"));
         gaugeView.update(b.percent, target, b.charging, sub);
+        updateActiveDashboard();
 
         // Update Dual ETA Pills (Target % AND 100% Full!)
         etaTargetLbl.setText(tr("टारगेट (" + target + "%) तक", "To Target (" + target + "%)"));
