@@ -83,7 +83,7 @@ public class VoiceAnnouncer {
                     @Override public void onDone(String utteranceId) { safeShutdown(engine); }
                     @Override public void onError(String utteranceId) { safeShutdown(engine); }
                 });
-                { android.os.Bundle _vb = new android.os.Bundle(); _vb.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(appCtx)); engine.speak(text, TextToSpeech.QUEUE_FLUSH, _vb, "ca_once_" + System.currentTimeMillis(); });
+                { android.os.Bundle _vb = new android.os.Bundle(); _vb.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(appCtx)); engine.speak(text, TextToSpeech.QUEUE_FLUSH, _vb, "ca_once_" + System.currentTimeMillis();); }
                 h.postDelayed(() -> safeShutdown(engine), 10000);
             } else {
                 safeShutdown(engine);
