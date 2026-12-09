@@ -177,7 +177,6 @@ bms_txt = bms_txt.replace(
 )
 
 unplug_replacement = (
-    'boolean unpluggedBroadcast = intent != null && Intent.ACTION_POWER_DISCONNECTED.equals(intent.getAction());\n'
     '        if (unpluggedBroadcast || !b.charging) {\n'
     '            long nowMs = System.currentTimeMillis();\n'
     '            long prevUnplug = prefs.getLong(Prefs.LAST_UNPLUG_TIME, 0L);\n'
@@ -205,15 +204,22 @@ unplug_replacement = (
     '            return;\n'
     '        }'
 )
-bms_txt, n_unp = re.subn(
-    r'if\s*\(\s*!b\.charging[^{]*\{\s*stopMonitoring\(\);\s*return;\s*\}',
-    lambda m: unplug_replacement,
-    bms_txt,
-    count=1,
-    flags=re.DOTALL
+bms_txt = bms_txt.replace(
+    "BatteryInfo b = BatteryInfo.from(this, intent);",
+    "boolean unpluggedBroadcast = intent != null && Intent.ACTION_POWER_DISCONNECTED.equals(intent.getAction());\n"
+"        BatteryInfo b = unpluggedBroadcast ? BatteryInfo.read(this) : BatteryInfo.from(this, intent);",
+1
 )
-assert n_unp == 1, "unplug check in handle() not found"
-
+exact_unplug_old = (
+    "        if (!b.charging) {\n"
+    "            if (!prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {\n"
+    "                stopMonitoring();\n"
+    "            }\n"
+    "            return;\n"
+    "        }"
+)
+assert exact_unplug_old in bms_txt, "exact unplug block not found"
+bms_txt = bms_txt.replace(exact_unplug_old, "        " + unplug_replacement, 1)
 assert "private void stopMonitoring() {" in bms_txt, "stopMonitoring not found"
 bms_txt = bms_txt.replace(
     "private void stopMonitoring() {",
