@@ -14,3 +14,4 @@ v11.0: Home layout overlap fix, 2-section History, upgraded Profile with Gallery
 v12.0: Dedicated Alarm Volume slider, TTS Voice Volume slider, Collapsible Cards across tabs, and compact spacing.
 v13.0: Fixed MaterialCardView collapsible cards (▼/▲, first card open by default), single-screen compact Monitor tab, and tight spacing.
 v14.0: 4-tab bottom nav, Top Bar Settings & Profile icon, compact side Fast Charging indicator, DND/Sleep Quiet Hours Auto-Sync, Lock Screen Smart Charging Widget graph, and All-in-One DeviceCompat.
+v15.0: Google-Apps unified Profile Settings hub, DND Max Volume % slider (non-rising gentle DND alarm), reorganized History tab, and proactive Alarms/Safety quick presets.
