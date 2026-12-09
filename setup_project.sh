@@ -197,9 +197,9 @@ dnd_slider_insert = (
 ma_txt = ma_txt[:m_dnd_card.start()] + dnd_slider_insert + ma_txt[m_dnd_card.end():]
 
 ba_idx = ma_txt.index("private View buildAlarmsTab()")
-ba_col_pad = re.search(r'col\.setPadding\([^)]+\);', ma_txt[ba_idx:ba_idx + 600])
-assert ba_col_pad is not None, "buildAlarmsTab col.setPadding not found"
-ba_ins = ba_idx + ba_col_pad.end()
+m_ba = re.search(r'\n([ \t]*LinearLayout \w+ = addCard\(col,)', ma_txt[ba_idx:ba_idx + 1500])
+assert m_ba is not None, "First addCard(col, not found in buildAlarmsTab"
+ba_ins = ba_idx + m_ba.start() + 1
 alarms_quick_bar = """
         LinearLayout alarmPresetBar = new LinearLayout(this);
         alarmPresetBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -243,9 +243,9 @@ alarms_quick_bar = """
 ma_txt = ma_txt[:ba_ins] + alarms_quick_bar + ma_txt[ba_ins:]
 
 bsaf_idx = ma_txt.index("private View buildSafetyTab()")
-bsaf_col_pad = re.search(r'col\.setPadding\([^)]+\);', ma_txt[bsaf_idx:bsaf_idx + 600])
-assert bsaf_col_pad is not None, "buildSafetyTab col.setPadding not found"
-bsaf_ins = bsaf_idx + bsaf_col_pad.end()
+m_bsaf = re.search(r'\n([ \t]*LinearLayout \w+ = addCard\(col,)', ma_txt[bsaf_idx:bsaf_idx + 1500])
+assert m_bsaf is not None, "First addCard(col, not found in buildSafetyTab"
+bsaf_ins = bsaf_idx + m_bsaf.start() + 1
 safety_quick_bar = """
         LinearLayout safetyQuickBar = new LinearLayout(this);
         safetyQuickBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -300,9 +300,9 @@ hist_quick_bar = """        LinearLayout histQuickRow = new LinearLayout(this);
 ma_txt = ma_txt[:bh_kpi_end] + hist_quick_bar + ma_txt[bh_kpi_end:]
 
 bset_idx = ma_txt.index("private View buildSettingsTab()")
-bset_col_pad = re.search(r'col\.setPadding\([^)]+\);', ma_txt[bset_idx:bset_idx + 600])
-assert bset_col_pad is not None, "buildSettingsTab col.setPadding not found"
-bset_ins = bset_idx + bset_col_pad.end()
+m_bset = re.search(r'\n([ \t]*LinearLayout \w+ = addCard\(col,)', ma_txt[bset_idx:bset_idx + 1500])
+assert m_bset is not None, "First addCard(col, not found in buildSettingsTab"
+bset_ins = bset_idx + m_bset.start() + 1
 settings_header_bar = """
         LinearLayout setTopRow = new LinearLayout(this);
         setTopRow.setOrientation(LinearLayout.HORIZONTAL);
