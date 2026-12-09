@@ -286,6 +286,13 @@ bms_txt, n_th = re.subn(
     count=1
 )
 assert n_th == 1, "ACTION_THEFT not found"
+bms_txt, n_fi = re.subn(
+    r'Intent\s+(\w+)\s*=\s*new\s+Intent\s*\(\s*this\s*,\s*AlarmActivity\.class\s*\)\s*;',
+    r'startServiceAlarmPlayback(type, value, quiet);\n        Intent \1 = new Intent(this, AlarmActivity.class);\n        \1.putExtra("handled_by_service", true);',
+    bms_txt,
+    count=1
+)
+assert n_fi == 1, "AlarmActivity Intent in fireAlarm not found"
 bms_p.write_text(bms_txt, encoding="utf-8")
 
 patch_file("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", [
@@ -318,20 +325,6 @@ patch_file("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", [
     (
         '        cancelGraceCountdown();\n        releaseMotionWakeLock();\n        saveHistoryOnce();',
         '        cancelGraceCountdown();\n        stopServiceAlarmPlayback();\n        releaseMotionWakeLock();\n        saveHistoryOnce();'
-    ),
-    (
-        '        Intent alarmIntent = new Intent(this, AlarmActivity.class);\n'
-        '        alarmIntent.putExtra("percent", value);\n'
-        '        alarmIntent.putExtra("type", type);\n'
-        '        alarmIntent.putExtra("quiet", quiet);\n'
-        '        alarmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);',
-        '        startServiceAlarmPlayback(type, value, quiet);\n'
-        '        Intent alarmIntent = new Intent(this, AlarmActivity.class);\n'
-        '        alarmIntent.putExtra("percent", value);\n'
-        '        alarmIntent.putExtra("type", type);\n'
-        '        alarmIntent.putExtra("quiet", quiet);\n'
-        '        alarmIntent.putExtra("handled_by_service", true);\n'
-        '        alarmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);'
     ),
     (
         '    private String titleFor(Context c, String type, int value) {',
