@@ -8,3 +8,4 @@ What's New in 7.0:
 - Cool-Down Alert when battery returns to normal temperature after overheating
 - Smart Alarm Logic: Gradual Rising Alarm, Repeat Reminder (1–15 min interval), Override Silent Mode
 - Preserves all v5.0 & v6.0 features with strict Zero-RAM auto start/stop architecture
+v9.0: Grace period, lock-only guard, lock-screen TTS, motion tuning, Developer Options
