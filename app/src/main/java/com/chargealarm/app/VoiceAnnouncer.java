@@ -60,6 +60,14 @@ public class VoiceAnnouncer {
     }
 
     public static void speakForce(Context context, String text) {
+        try {
+            PowerManager pm = (PowerManager) context.getApplicationContext().getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                PowerManager.WakeLock wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ChargeAlarm:TTSWakeLock");
+                wl.setReferenceCounted(false);
+                wl.acquire(12_000L);
+            }
+        } catch (Exception ignored) {}
         if (context == null || text == null || text.isEmpty()) return;
         final Context appCtx = context.getApplicationContext();
         final TextToSpeech[] holder = new TextToSpeech[1];

@@ -215,7 +215,7 @@ public class MainActivity extends AppCompatActivity {
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
-        appSub.setText(tr("ज़ीरो-रैम • Material You v8.3", "Zero-RAM • Material You v7.0"));
+        appSub.setText(tr("ज़ीरो-रैम • Material You v8.4", "Zero-RAM • Material You v7.0"));
         appSub.setTextSize(11.5f);
         appSub.setTextColor(textSub);
         titleCol.addView(appSub);
@@ -1564,6 +1564,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         updatePermissionButtons();
+        try { syncServiceWithChargerState(); } catch (Throwable ignored) {}
         updateScheduleSummary();
         renderIntruderLogs();
         renderHistory();
@@ -1741,6 +1742,7 @@ public class MainActivity extends AppCompatActivity {
         } else {
             stopService(new Intent(this, BatteryMonitorService.class));
             prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
+            ChargerTriggerJobService.schedule(this);
         }
     }
 
@@ -1755,6 +1757,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openBatterySettings() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                Toast.makeText(this, tr("बैटरी ऑप्टिमाइज़ेशन पहले से बंद है ✅", "Battery optimization is already disabled ✅"), Toast.LENGTH_SHORT).show();
+                return;
+            }
+        } catch (Exception ignored) {}
         try {
             Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
             i.setData(Uri.parse("package:" + getPackageName()));

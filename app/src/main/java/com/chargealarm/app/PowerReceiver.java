@@ -51,6 +51,7 @@ public class PowerReceiver extends BroadcastReceiver {
         } else if (Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
             BatteryInfo unplugBatt = BatteryInfo.read(context);
             Prefs.get(context).edit().putInt(Prefs.LAST_UNPLUG_PCT, unplugBatt.percent).putLong(Prefs.LAST_UNPLUG_TIME, System.currentTimeMillis()).apply();
+            ChargerTriggerJobService.schedule(context);
             boolean antitheft = Prefs.get(context).getBoolean(Prefs.ANTITHEFT_ENABLED, false);
             if (antitheft) {
                 Intent s = new Intent(context, BatteryMonitorService.class);

@@ -12,6 +12,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
         Prefs.ensureDefaults(context);
         BatteryCheckReceiver.syncSchedule(context);
+        ChargerTriggerJobService.schedule(context);
         if (BatteryInfo.read(context).charging) {
             Intent s = new Intent(context, BatteryMonitorService.class);
             s.setAction(BatteryMonitorService.ACTION_START);

@@ -37,6 +37,8 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private static final int N_COOLDOWN = 2004;
 
     private boolean registered = false;
+    private boolean monitoringActive = false;
+    private boolean theftFired = false;
     private boolean sensorRegistered = false;
     private boolean targetFired, fullFired, overFired, tempFired, slowFired, motionFired, nightFired;
     private boolean sessionSaved = false;
@@ -89,7 +91,9 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     }
 
     private void startMonitoring(BatteryInfo b) {
-        boolean alreadyRunning = registered;
+        boolean alreadyRunning = monitoringActive;
+        monitoringActive = true;
+        theftFired = false;
         targetFired = fullFired = overFired = tempFired = slowFired = motionFired = nightFired = false;
         firedMilestones.clear();
         sessionSaved = false;
@@ -103,7 +107,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         if (!registered) {
             try {
                 androidx.core.content.ContextCompat.registerReceiver(this, batteryReceiver,
-                        new IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                        buildMonitorFilter(),
                         androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
             } catch (Exception ignored) {}
             registered = true;
@@ -174,7 +178,15 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         return Math.max(60, Math.min(100, score));
     }
 
+    private IntentFilter buildMonitorFilter() {
+        IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
+        f.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        return f;
+    }
+
     private void stopMonitoring() {
+        monitoringActive = false;
+        if (!BatteryInfo.read(this).charging) ChargerTriggerJobService.schedule(this);
         saveHistoryOnce();
         prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
         if (registered) {
@@ -205,13 +217,34 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     }
 
     private void handle(Intent intent) {
-        BatteryInfo b = BatteryInfo.from(this, intent);
+        boolean unpluggedBroadcast = intent != null && Intent.ACTION_POWER_DISCONNECTED.equals(intent.getAction());
+        BatteryInfo b = unpluggedBroadcast ? BatteryInfo.read(this) : BatteryInfo.from(this, intent);
         if (b.temperatureC > peakTempC) peakTempC = b.temperatureC;
 
-        if (!b.charging) {
-            if (!prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {
-                stopMonitoring();
+                if (unpluggedBroadcast || !b.charging) {
+            long nowMs = System.currentTimeMillis();
+            long prevUnplug = prefs.getLong(Prefs.LAST_UNPLUG_TIME, 0L);
+            if (nowMs - prevUnplug > 3000L) {
+                prefs.edit().putInt(Prefs.LAST_UNPLUG_PCT, b.percent).putLong(Prefs.LAST_UNPLUG_TIME, nowMs).apply();
             }
+            ChargerTriggerJobService.schedule(this);
+            if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {
+                if (!theftFired) {
+                    theftFired = true;
+                    IntruderSelfieManager.captureSilently(this, "चार्जर हटाया गया (एंटी-थेफ्ट)", "Charger unplugged (Anti-Theft)");
+                    fireAlarm(b.percent, "theft");
+                }
+                return;
+            }
+            if (prefs.getBoolean(Prefs.PLUG_VOICE_ENABLED, true) && !Prefs.isQuietNow(this)) {
+                VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.disconnectedText(this));
+            }
+            if (prefs.getBoolean(Prefs.AUTO_CLOSE_ON_UNPLUG, true)) {
+                Intent closeI = new Intent(Prefs.ACTION_CLOSE_APP);
+                closeI.setPackage(getPackageName());
+                sendBroadcast(closeI);
+            }
+            stopMonitoring();
             return;
         }
 
