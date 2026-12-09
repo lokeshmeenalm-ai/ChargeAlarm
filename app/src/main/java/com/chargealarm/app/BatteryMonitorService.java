@@ -567,7 +567,8 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
     private void startServiceAlarmPlayback(String type, int value, boolean quiet) {
         stopServiceAlarmPlayback();
-        if (quiet) return;
+        final boolean dndQuiet = Prefs.isDndSyncedQuiet(this);
+        if (quiet && !dndQuiet) return;
         try {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
@@ -601,8 +602,8 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                         .build());
                 svcPlayer.setLooping(true);
                 svcPlayer.prepare();
-                final float maxVol = Prefs.getAlarmVolumeFloat(this);
-                boolean rising = prefs.getBoolean(Prefs.RISING_VOLUME, true);
+                final float maxVol = Prefs.getEffectiveAlarmVolumeFloat(this);
+                boolean rising = !dndQuiet && prefs.getBoolean(Prefs.RISING_VOLUME, true);
                 if (rising) {
                     svcPlayer.setVolume(maxVol * 0.25f, maxVol * 0.25f);
                     svcAlarmHandler.postDelayed(() -> { try { if (svcPlayer != null) svcPlayer.setVolume(maxVol * 0.6f, maxVol * 0.6f); } catch (Exception ignored) {} }, 2500L);
@@ -642,7 +643,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                         final String msg = VoiceAnnouncer.alarmSpokenText(this, type, value);
                         final Bundle params = new Bundle();
                         params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM);
-                        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(this));
+                        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getEffectiveVoiceVolumeFloat(this));
                         svcTts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "svc_alarm_tts");
                         if (isSecurity) {
                             Runnable rep = new Runnable() {

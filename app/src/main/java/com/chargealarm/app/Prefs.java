@@ -65,6 +65,7 @@ public class Prefs {
     public static final String VOICE_VOLUME = "voice_volume";
     public static final String QUIET_AUTO_SYNC_DND = "quiet_auto_sync_dnd";
     public static final String LOCKSCREEN_WIDGET_ENABLED = "lockscreen_widget_enabled";
+    public static final String DND_MAX_VOLUME = "dnd_max_volume";
     public static final String LAST_UNPLUG_PCT = "last_unplug_pct";
     public static final String LAST_UNPLUG_TIME = "last_unplug_time";
     public static final String RISING_VOLUME = "rising_volume";
@@ -145,6 +146,7 @@ public class Prefs {
         if (!p.contains(VOICE_VOLUME)) e.putInt(VOICE_VOLUME, 100);
         if (!p.contains(QUIET_AUTO_SYNC_DND)) e.putBoolean(QUIET_AUTO_SYNC_DND, true);
         if (!p.contains(LOCKSCREEN_WIDGET_ENABLED)) e.putBoolean(LOCKSCREEN_WIDGET_ENABLED, true);
+        if (!p.contains(DND_MAX_VOLUME)) e.putInt(DND_MAX_VOLUME, 25);
         if (!p.contains(RISING_VOLUME)) e.putBoolean(RISING_VOLUME, true);
         if (!p.contains(FLASHLIGHT_ENABLED)) e.putBoolean(FLASHLIGHT_ENABLED, false);
         if (!p.contains(AUTO_STOP_SECONDS)) e.putInt(AUTO_STOP_SECONDS, 120);
@@ -185,6 +187,29 @@ public class Prefs {
             if (mode == 3) return name;
             return hi ? (name + " जी") : name;
         } catch (Exception e) { return ""; }
+    }
+
+    public static boolean isDndSyncedQuiet(Context c) {
+        try {
+            return get(c).getBoolean(QUIET_AUTO_SYNC_DND, true) && isSystemDndOrSleepActive(c);
+        } catch (Exception e) { return false; }
+    }
+
+    public static float getDndMaxVolumeFloat(Context c) {
+        try {
+            int v = get(c).getInt(DND_MAX_VOLUME, 25);
+            return Math.max(0.05f, Math.min(0.60f, v / 100f));
+        } catch (Exception e) { return 0.25f; }
+    }
+
+    public static float getEffectiveAlarmVolumeFloat(Context c) {
+        float base = getAlarmVolumeFloat(c);
+        return isDndSyncedQuiet(c) ? Math.min(base, getDndMaxVolumeFloat(c)) : base;
+    }
+
+    public static float getEffectiveVoiceVolumeFloat(Context c) {
+        float base = getVoiceVolumeFloat(c);
+        return isDndSyncedQuiet(c) ? Math.min(base, getDndMaxVolumeFloat(c)) : base;
     }
 
     public static float getAlarmVolumeFloat(Context c) {

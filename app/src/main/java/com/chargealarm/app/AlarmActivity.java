@@ -338,7 +338,7 @@ public class AlarmActivity extends AppCompatActivity {
                 final String msg = VoiceAnnouncer.alarmSpokenText(this, type, value);
                 final Bundle params = new Bundle();
                 params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM);
-                params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(AlarmActivity.this));
+                params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getEffectiveVoiceVolumeFloat(AlarmActivity.this));
                 tts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "charge_alarm_tts");
                 if (isSecurity) {
                     Runnable repeatTts = new Runnable() {

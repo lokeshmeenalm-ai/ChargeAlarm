@@ -102,6 +102,7 @@ public class MainActivity extends AppCompatActivity {
     private ImageView profileAvatarView, monitorAvatarView, topProfileAvatar;
     private MaterialButton settingsTopBtn;
     private BottomNavigationView bottomNavView;
+    private int lastMainTabId = R.id.nav_monitor;
     private TextView monitorGreetingBanner;
     private LinearLayout monitorProfileBar;
     private MaterialButton removePhotoBtn;
@@ -295,12 +296,6 @@ public class MainActivity extends AppCompatActivity {
         spLp.rightMargin = dp(6);
         topBar.addView(statusPill, spLp);
 
-        topProfileAvatar = createCircularAvatarView(dp(32));
-        topProfileAvatar.setOnClickListener(v -> openSettingsTab());
-        LinearLayout.LayoutParams tpaLp = new LinearLayout.LayoutParams(dp(32), dp(32));
-        tpaLp.rightMargin = dp(6);
-        topBar.addView(topProfileAvatar, tpaLp);
-
         MaterialButton testTopBtn = new MaterialButton(this);
         testTopBtn.setText(tr("टेस्ट", "Test"));
         testTopBtn.setTextSize(12);
@@ -321,20 +316,18 @@ public class MainActivity extends AppCompatActivity {
         });
         topBar.addView(testTopBtn, tlp);
 
-        settingsTopBtn = new MaterialButton(this);
-        settingsTopBtn.setText("⚙");
-        settingsTopBtn.setTextSize(15f);
-        settingsTopBtn.setBackgroundTintList(ColorStateList.valueOf(bgTile));
-        settingsTopBtn.setTextColor(textPrimary);
-        settingsTopBtn.setCornerRadius(dp(20));
-        settingsTopBtn.setMinWidth(0);
-        settingsTopBtn.setMinimumWidth(0);
-        settingsTopBtn.setPadding(dp(10), dp(2), dp(10), dp(2));
-        settingsTopBtn.setContentDescription(tr("सेटिंग्स", "Settings"));
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(38), dp(36));
-        slp.leftMargin = dp(6);
-        settingsTopBtn.setOnClickListener(v -> openSettingsTab());
-        topBar.addView(settingsTopBtn, slp);
+        topProfileAvatar = createCircularAvatarView(dp(36));
+        topProfileAvatar.setContentDescription(tr("प्रोफ़ाइल और सभी सेटिंग्स", "Profile & All Settings"));
+        topProfileAvatar.setOnClickListener(v -> {
+            if (currentTabId == R.id.nav_settings) {
+                returnFromSettingsTab();
+            } else {
+                openSettingsTab();
+            }
+        });
+        LinearLayout.LayoutParams tpaLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        tpaLp.leftMargin = dp(8);
+        topBar.addView(topProfileAvatar, tpaLp);
         shell.addView(topBar);
 
         // 2. Tab Content Container
@@ -385,6 +378,7 @@ public class MainActivity extends AppCompatActivity {
         nav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
             currentTabId = id;
+            if (id != R.id.nav_settings) lastMainTabId = id;
             View next = tabMonitor;
             if (id == R.id.nav_alarms) next = tabAlarms;
             else if (id == R.id.nav_safety) next = tabSafety;
@@ -620,6 +614,45 @@ public class MainActivity extends AppCompatActivity {
         col.setPadding(dp(16), dp(6), dp(16), dp(56));
         sv.addView(col);
 
+
+        LinearLayout alarmPresetBar = new LinearLayout(this);
+        alarmPresetBar.setOrientation(LinearLayout.HORIZONTAL);
+        alarmPresetBar.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams apbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        apbLp.bottomMargin = dp(8);
+
+        alarmPresetBar.addView(makeQuickChip(tr("☀️ दिन 85%", "☀️ Day 85%"), v -> {
+            prefs.edit()
+                    .putInt(Prefs.TARGET_PERCENT, 85)
+                    .putInt(Prefs.ALARM_VOLUME, 100)
+                    .putBoolean(Prefs.MONITOR_ENABLED, true)
+                    .apply();
+            Toast.makeText(this, tr("दिन मोड लागू (टारगेट 85%, फुल वॉल्यूम)", "Day preset applied (Target 85%, Full Vol)"), Toast.LENGTH_SHORT).show();
+            recreate();
+        }));
+        alarmPresetBar.addView(makeQuickChip(tr("🌙 रात 80%", "🌙 Night 80%"), v -> {
+            prefs.edit()
+                    .putInt(Prefs.TARGET_PERCENT, 80)
+                    .putBoolean(Prefs.QUIET_AUTO_SYNC_DND, true)
+                    .putInt(Prefs.DND_MAX_VOLUME, 20)
+                    .apply();
+            Toast.makeText(this, tr("रात सुरक्षित मोड लागू (80% • DND मैक्स 20%)", "Night Safe preset applied (80% • DND Max 20%)"), Toast.LENGTH_SHORT).show();
+            recreate();
+        }));
+        alarmPresetBar.addView(makeQuickChip(tr("🔋 फुल 100%", "🔋 Full 100%"), v -> {
+            prefs.edit()
+                    .putInt(Prefs.TARGET_PERCENT, 100)
+                    .putBoolean(Prefs.FULL_CHARGE_ALARM, true)
+                    .apply();
+            Toast.makeText(this, tr("फुल 100% मोड लागू", "Full 100% preset applied"), Toast.LENGTH_SHORT).show();
+            recreate();
+        }));
+        alarmPresetBar.addView(makeExpandToggleChip(col));
+        android.widget.HorizontalScrollView apHsv = new android.widget.HorizontalScrollView(this);
+        apHsv.setHorizontalScrollBarEnabled(false);
+        apHsv.addView(alarmPresetBar);
+        col.addView(apHsv, apbLp);
         LinearLayout rulesCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(rulesCard, tr("चार्जिंग अलार्म कंट्रोल", "Charging Alarm Controls"),
                 tr("हर फीचर के लिए अलग Material 3 ऑन/ऑफ स्विच", "Dedicated Material 3 toggle for every alert"));
@@ -640,6 +673,17 @@ public class MainActivity extends AppCompatActivity {
                 tr("फोन का DND या स्लीप मोड चालू होते ही रात वाला साइलेंट मोड अपने-आप सिंक होगा",
                    "Automatically syncs Quiet Hours whenever phone DND or Sleep Mode is active"),
                 Prefs.QUIET_AUTO_SYNC_DND, this::refreshStats);
+        addRangePercentSliderRow(rulesCard,
+                tr("🔉 DND / स्लीप मोड अधिकतम अलार्म वॉल्यूम", "🔉 DND / Sleep Mode Max Alarm Volume"),
+                Prefs.DND_MAX_VOLUME, 5, 60, 5, 25);
+        TextView dndLiveHint = new TextView(this);
+        dndLiveHint.setTextSize(11f);
+        dndLiveHint.setTextColor(Prefs.isSystemDndOrSleepActive(this) ? accentPrimary : textSub);
+        dndLiveHint.setPadding(0, 0, 0, dp(4));
+        dndLiveHint.setText(Prefs.isSystemDndOrSleepActive(this)
+                ? tr("🌙 फोन DND / स्लीप मोड अभी सक्रिय है — अलार्म धीमे वॉल्यूम पर ही बजेगा", "🌙 Phone DND / Sleep Mode is currently ACTIVE — alarm stays capped at low volume")
+                : tr("ℹ️ DND चालू होने पर अलार्म धीरे से बढ़कर तेज़ नहीं होगा, चुने गए % पर ही सीमित रहेगा", "ℹ️ When DND is ON, alarm will NOT ramp up and stays capped at your selected %"));
+        rulesCard.addView(dndLiveHint);
         addSwitchRow(rulesCard,
                 tr("📊 लॉक स्क्रीन स्मार्ट चार्जिंग विजेट", "📊 Lock Screen Smart Charging Widget"),
                 tr("केवल चार्जिंग के दौरान लॉक स्क्रीन पर तापमान और समय का लाइव ग्राफ (अनप्लग पर 0 RAM)",
@@ -721,6 +765,35 @@ public class MainActivity extends AppCompatActivity {
         col.setPadding(dp(16), dp(6), dp(16), dp(56));
         sv.addView(col);
 
+
+        LinearLayout safetyQuickBar = new LinearLayout(this);
+        safetyQuickBar.setOrientation(LinearLayout.HORIZONTAL);
+        safetyQuickBar.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams sqbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sqbLp.bottomMargin = dp(8);
+
+        boolean pubOn = prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false) && prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false);
+        safetyQuickBar.addView(makeQuickChip(
+                pubOn ? tr("🛡️ पब्लिक गार्ड: चालू ✓", "🛡️ Public Guard: ON ✓") : tr("🛡️ पब्लिक गार्ड चालू करें", "🛡️ Enable Public Guard"),
+                v -> {
+                    boolean nextOn = !(prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false) && prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false));
+                    prefs.edit()
+                            .putBoolean(Prefs.ANTITHEFT_ENABLED, nextOn)
+                            .putBoolean(Prefs.MOTION_ALARM_ENABLED, nextOn)
+                            .putBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true)
+                            .apply();
+                    Toast.makeText(this,
+                            nextOn ? tr("पब्लिक गार्ड चालू (एंटी-थेफ्ट + मोशन + लॉक-ओनली)", "Public Guard ON (Anti-Theft + Motion + Lock-Only)")
+                                   : tr("पब्लिक गार्ड बंद किया गया", "Public Guard turned OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    recreate();
+                }));
+        safetyQuickBar.addView(makeExpandToggleChip(col));
+        android.widget.HorizontalScrollView sqHsv = new android.widget.HorizontalScrollView(this);
+        sqHsv.setHorizontalScrollBarEnabled(false);
+        sqHsv.addView(safetyQuickBar);
+        col.addView(sqHsv, sqbLp);
         LinearLayout autoCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(autoCard, (prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false) ? tr("ज़ीरो-रैम और ऑटो कंट्रोल", "Zero-RAM & Auto Controls") : tr("ऑटो चार्जिंग कंट्रोल", "Auto Charging Controls")),
                 tr("चार्जर लगते ही चालू, हटते ही बंद — 0 बैकग्राउंड RAM", "Starts on plug-in, shuts down on unplug"));
@@ -975,6 +1048,20 @@ public class MainActivity extends AppCompatActivity {
         kpiRow.addView(makeKpi(tr("औसत गेन", "AVG GAIN"), kpiGain, dp(4), dp(4)));
         kpiRow.addView(makeKpi(tr("औसत समय", "AVG TIME"), kpiAvgTime, 0, dp(4)));
         histChargingContainer.addView(kpiRow);
+        LinearLayout histQuickRow = new LinearLayout(this);
+        histQuickRow.setOrientation(LinearLayout.HORIZONTAL);
+        histQuickRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams hqrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hqrLp.bottomMargin = dp(6);
+        TextView histSecLabel = new TextView(this);
+        histSecLabel.setText(tr("विश्लेषण और सेशन रिपोर्ट", "Analytics & Session Reports"));
+        histSecLabel.setTextSize(12f);
+        histSecLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        histSecLabel.setTextColor(textSub);
+        histQuickRow.addView(histSecLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        histQuickRow.addView(makeExpandToggleChip(histChargingContainer));
+        histChargingContainer.addView(histQuickRow, hqrLp);
 
         LinearLayout chartCard = addCard(histChargingContainer, dp(18), dp(16), dp(14));
         addCardHeader(chartCard, tr("साप्ताहिक बैटरी हेल्थ चार्ट", "Weekly Battery Health Chart"),
@@ -1099,6 +1186,24 @@ public class MainActivity extends AppCompatActivity {
         sv.addView(col);
 
         // 0. User Profile (Photo, Name, Salutation & Charging Messages)
+
+        LinearLayout setTopRow = new LinearLayout(this);
+        setTopRow.setOrientation(LinearLayout.HORIZONTAL);
+        setTopRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams strLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        strLp.bottomMargin = dp(8);
+
+        setTopRow.addView(makeQuickChip(tr("← वापस", "← Back"), v -> returnFromSettingsTab()));
+        TextView setTitle = new TextView(this);
+        setTitle.setText(tr("प्रोफ़ाइल और सभी सेटिंग्स", "Profile & All Settings"));
+        setTitle.setTextSize(14f);
+        setTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        setTitle.setTextColor(textPrimary);
+        setTitle.setPadding(dp(6), 0, dp(6), 0);
+        setTopRow.addView(setTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        setTopRow.addView(makeExpandToggleChip(col));
+        col.addView(setTopRow, strLp);
         LinearLayout profileCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(profileCard,
                 tr("यूज़र प्रोफ़ाइल और व्यक्तिगत सेटिंग्स", "User Profile & Personal Settings"),
@@ -1892,16 +1997,122 @@ public class MainActivity extends AppCompatActivity {
         VoiceGuideManager.speakTabGuide(this, R.id.nav_settings);
     }
 
+    private void returnFromSettingsTab() {
+        int target = (lastMainTabId == R.id.nav_settings) ? R.id.nav_monitor : lastMainTabId;
+        if (bottomNavView != null) {
+            bottomNavView.setSelectedItemId(target);
+        }
+    }
+
     private void updateSettingsTopBtnStyle(boolean active) {
-        if (settingsTopBtn == null) return;
-        settingsTopBtn.setBackgroundTintList(ColorStateList.valueOf(active ? primaryContainer : bgTile));
-        settingsTopBtn.setTextColor(active ? onPrimaryContainer : textPrimary);
+        if (topProfileAvatar == null) return;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(primaryContainer);
+        bg.setStroke(active ? dp(2) : dp(1), active ? accentPrimary : strokeClr);
+        topProfileAvatar.setBackground(bg);
     }
 
     private Bundle makeVoiceVolumeBundle() {
         Bundle b = new Bundle();
         b.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getVoiceVolumeFloat(this));
         return b;
+    }
+
+    private void addRangePercentSliderRow(LinearLayout parent, String title, String prefKey, int minPct, int maxPct, int step, int defaultPct) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, dp(2));
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextSize(12.5f);
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setTextColor(textPrimary);
+        row.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        int rawCur = prefs.getInt(prefKey, defaultPct);
+        int snapped = Math.max(minPct, Math.min(maxPct, Math.round(rawCur / (float) step) * step));
+        TextView valTv = new TextView(this);
+        valTv.setText(snapped + "%");
+        valTv.setTextSize(12.5f);
+        valTv.setTypeface(Typeface.DEFAULT_BOLD);
+        valTv.setTextColor(accentPrimary);
+        row.addView(valTv);
+        parent.addView(row);
+        Slider slider = new Slider(this);
+        slider.setValueFrom((float) minPct);
+        slider.setValueTo((float) maxPct);
+        slider.setStepSize((float) step);
+        slider.setValue((float) snapped);
+        slider.setThumbTintList(ColorStateList.valueOf(accentPrimary));
+        slider.setTrackActiveTintList(ColorStateList.valueOf(accentPrimary));
+        slider.setTrackInactiveTintList(ColorStateList.valueOf(strokeClr));
+        slider.addOnChangeListener((s, value, fromUser) -> {
+            int v = Math.max(minPct, Math.min(maxPct, Math.round(value)));
+            valTv.setText(v + "%");
+            prefs.edit().putInt(prefKey, v).apply();
+        });
+        parent.addView(slider);
+    }
+
+    private TextView makeQuickChip(String label, View.OnClickListener onClick) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextSize(11f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(onPrimaryContainer);
+        tv.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(16));
+        bg.setColor(primaryContainer);
+        tv.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(6);
+        tv.setLayoutParams(lp);
+        tv.setOnClickListener(onClick);
+        return tv;
+    }
+
+    private TextView makeExpandToggleChip(LinearLayout container) {
+        final boolean[] allOpen = new boolean[]{false};
+        TextView tv = new TextView(this);
+        tv.setText(tr("सभी खोलें ▼", "Expand All ▼"));
+        tv.setTextSize(11f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(accentPrimary);
+        tv.setPadding(dp(10), dp(6), dp(10), dp(6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(16));
+        bg.setColor(bgTile);
+        bg.setStroke(dp(1), strokeClr);
+        tv.setBackground(bg);
+        tv.setOnClickListener(v -> {
+            allOpen[0] = !allOpen[0];
+            setAllCollapsibleExpanded(container, allOpen[0]);
+            tv.setText(allOpen[0] ? tr("सभी बंद करें ▲", "Collapse All ▲") : tr("सभी खोलें ▼", "Expand All ▼"));
+        });
+        return tv;
+    }
+
+    private void setAllCollapsibleExpanded(LinearLayout container, boolean expand) {
+        if (container == null) return;
+        try {
+            if (DeviceCompat.isSafeForTransitions(this)) {
+                android.transition.TransitionManager.beginDelayedTransition(container);
+            }
+        } catch (Exception ignored) {}
+        for (int i = 0; i < container.getChildCount(); i++) {
+            LinearLayout card = findCollapsibleInner(container.getChildAt(i));
+            if (card == null || card.getChildCount() < 2) continue;
+            View first = card.getChildAt(0);
+            View body = card.getChildAt(1);
+            View arrow = first.findViewWithTag("CARD_ARROW");
+            body.setVisibility(expand ? View.VISIBLE : View.GONE);
+            if (arrow instanceof TextView) {
+                ((TextView) arrow).setText(expand ? "▲" : "▼");
+            }
+        }
     }
 
     private void addPercentSliderRow(LinearLayout parent, String title, String prefKey, int defaultPct) {
