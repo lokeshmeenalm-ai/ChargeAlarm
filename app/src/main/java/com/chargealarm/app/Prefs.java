@@ -115,6 +115,7 @@ public class Prefs {
     public static final String LOCKSCREEN_WIDGET_ENABLED = "lockscreen_widget_enabled";
     public static final String DND_MAX_VOLUME = "dnd_max_volume";
     public static final String APP_LOCK_ENABLED = "app_lock_enabled";
+    public static final String APP_LOCK_UNLOCKED_UNTIL_SCREEN_OFF = "app_lock_unlocked_until_screen_off";
     public static final String LAST_UNPLUG_PCT = "last_unplug_pct";
     public static final String LAST_UNPLUG_TIME = "last_unplug_time";
     public static final String RISING_VOLUME = "rising_volume";

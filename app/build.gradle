@@ -10,8 +10,11 @@ android {
         applicationId 'com.chargealarm.app'
         minSdk 23
         targetSdk 35
-        versionCode 27
-        versionName '21.0'
+        versionCode 28
+        versionName '22.0'
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
     }
 
     signingConfigs {
@@ -30,6 +33,12 @@ android {
         release {
             signingConfig signingConfigs.persistent
             minifyEnabled false
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
         }
     }
 

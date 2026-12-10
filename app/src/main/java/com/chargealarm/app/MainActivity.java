@@ -106,6 +106,7 @@ public class MainActivity extends AppCompatActivity {
     private BottomNavigationView bottomNavView;
     private int lastMainTabId = R.id.nav_monitor;
     private static boolean sessionAppUnlocked = false;
+    public static void markScreenLocked() { sessionAppUnlocked = false; }
     private LinearLayout appLockOverlay;
     private TextView monitorGreetingBanner;
     private LinearLayout monitorProfileBar;
@@ -582,7 +583,7 @@ public class MainActivity extends AppCompatActivity {
         targetCard.addView(topTarget);
 
         targetSlider = createSlider(10, 100, 1, curTarget, val -> {
-            if (prefs.getBoolean(Prefs.TARGET_SLIDER_LOCKED, false)) return;
+            if (!targetSlider.isEnabled()) return;
             prefs.edit().putInt(Prefs.TARGET_PERCENT, val).apply();
             targetLabel.setText(tr("टारगेट: ", "Target: ") + val + "%");
             refreshStats();
@@ -594,15 +595,19 @@ public class MainActivity extends AppCompatActivity {
         fineRow.setGravity(Gravity.CENTER_VERTICAL);
         MaterialButton minus1 = makePillOutlinedButton("-1%");
         minus1.setOnClickListener(v -> {
-            int cur = Math.max(50, prefs.getInt(Prefs.TARGET_PERCENT, 80) - 1);
+            if (!targetSlider.isEnabled()) return;
+            int cur = Math.max(10, prefs.getInt(Prefs.TARGET_PERCENT, 80) - 1);
             prefs.edit().putInt(Prefs.TARGET_PERCENT, cur).apply();
+            targetSlider.setValue(cur);
             targetLabel.setText(tr("टारगेट: " + cur + "%", "Target: " + cur + "%"));
             refreshStats();
         });
         MaterialButton plus1 = makePillOutlinedButton("+1%");
         plus1.setOnClickListener(v -> {
+            if (!targetSlider.isEnabled()) return;
             int cur = Math.min(100, prefs.getInt(Prefs.TARGET_PERCENT, 80) + 1);
             prefs.edit().putInt(Prefs.TARGET_PERCENT, cur).apply();
+            targetSlider.setValue(cur);
             targetLabel.setText(tr("टारगेट: " + cur + "%", "Target: " + cur + "%"));
             refreshStats();
         });
@@ -617,32 +622,7 @@ public class MainActivity extends AppCompatActivity {
                 tr("टारगेट से 5% पहले शांत सूचना दें कि बैटरी तैयार होने वाली है", "Send a gentle heads-up 5% before target"),
                 Prefs.PRE_TARGET_NOTIFY, null);
 
-        Runnable applyTargetLockUi = () -> {
-            boolean locked = prefs.getBoolean(Prefs.TARGET_SLIDER_LOCKED, false);
-            targetSlider.setEnabled(!locked);
-            targetSlider.setAlpha(locked ? 0.45f : 1.0f);
-            minus1.setEnabled(!locked);
-            plus1.setEnabled(!locked);
-            minus1.setAlpha(locked ? 0.45f : 1.0f);
-            plus1.setAlpha(locked ? 0.45f : 1.0f);
-            targetLockBtn.setText(locked ? tr("🔒 लॉक है", "🔒 Locked") : tr("🔓 अनलॉक", "🔓 Unlock"));
-            targetLockBtn.setTextColor(locked ? accentPrimary : textSub);
-            GradientDrawable lbg = new GradientDrawable();
-            lbg.setCornerRadius(dp(14));
-            lbg.setColor(locked ? primaryContainer : bgTile);
-            lbg.setStroke(dp(1), locked ? accentPrimary : strokeClr);
-            targetLockBtn.setBackground(lbg);
-        };
-        applyTargetLockUi.run();
-        targetLockBtn.setOnClickListener(v -> {
-            boolean nextLocked = !prefs.getBoolean(Prefs.TARGET_SLIDER_LOCKED, false);
-            prefs.edit().putBoolean(Prefs.TARGET_SLIDER_LOCKED, nextLocked).apply();
-            applyTargetLockUi.run();
-            Toast.makeText(this,
-                    nextLocked ? tr("🔒 टारगेट स्लाइडर लॉक किया गया", "🔒 Target slider locked")
-                               : tr("🔓 स्लाइडर अनलॉक हुआ — टारगेट सेट करके दोबारा लॉक करें", "🔓 Slider unlocked — set target then lock again"),
-                    Toast.LENGTH_SHORT).show();
-        });
+        attachHoldToUnlock(targetLockBtn, targetSlider, Prefs.TARGET_SLIDER_LOCKED, true, minus1, plus1);
 
         // Dedicated Home Screen 'टेस्ट करें / Test' Button
         LinearLayout testHomeBtn = new LinearLayout(this);
@@ -2245,19 +2225,171 @@ public class MainActivity extends AppCompatActivity {
         return slider;
     }
 
+    private void triggerHoldHaptic(View v, boolean strong) {
+        try {
+            v.performHapticFeedback(strong
+                    ? android.view.HapticFeedbackConstants.LONG_PRESS
+                    : android.view.HapticFeedbackConstants.CLOCK_TICK);
+        } catch (Throwable ignored) {}
+        if (strong) {
+            try {
+                android.os.Vibrator vib = (android.os.Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                if (vib != null && vib.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vib.vibrate(android.os.VibrationEffect.createOneShot(32, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                    } else {
+                        vib.vibrate(32);
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private TextView createHoldLockPill() {
+        TextView pill = new TextView(this);
+        pill.setTextSize(10.5f);
+        pill.setTypeface(Typeface.DEFAULT_BOLD);
+        pill.setPadding(dp(9), dp(4), dp(9), dp(4));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(8);
+        pill.setLayoutParams(lp);
+        return pill;
+    }
+
+    private void attachHoldToUnlock(TextView lockPill, Slider slider, String prefLockKey, boolean persistLock, View... extraControls) {
+        final boolean[] isLocked = new boolean[]{
+                persistLock ? prefs.getBoolean(prefLockKey, true) : true
+        };
+        final android.animation.ValueAnimator[] holdAnim = new android.animation.ValueAnimator[]{null};
+        final boolean[] unlockedThisPress = new boolean[]{false};
+
+        final Runnable renderState = () -> {
+            boolean locked = isLocked[0];
+            slider.setEnabled(!locked);
+            slider.setAlpha(locked ? 0.42f : 1.0f);
+            if (extraControls != null) {
+                for (View ec : extraControls) {
+                    if (ec != null) {
+                        ec.setEnabled(!locked);
+                        ec.setAlpha(locked ? 0.42f : 1.0f);
+                    }
+                }
+            }
+            lockPill.setText(locked ? tr("🔒 दबाकर रखें", "🔒 Hold 1.2s") : tr("🔓 लॉक करें", "🔓 Lock"));
+            lockPill.setTextColor(locked ? accentPrimary : onPrimaryContainer);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(14));
+            bg.setColor(locked ? bgTile : primaryContainer);
+            bg.setStroke(dp(1), accentPrimary);
+            lockPill.setBackground(bg);
+        };
+        renderState.run();
+
+        lockPill.setOnTouchListener((v, ev) -> {
+            int action = ev.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
+                unlockedThisPress[0] = false;
+                if (!isLocked[0]) {
+                    return true;
+                }
+                triggerHoldHaptic(v, false);
+                lockPill.setText(tr("⏳ अनलॉक हो रहा...", "⏳ Unlocking..."));
+                final GradientDrawable baseBg = new GradientDrawable();
+                baseBg.setCornerRadius(dp(14));
+                baseBg.setColor(bgTile);
+                baseBg.setStroke(dp(1), accentPrimary);
+
+                final GradientDrawable fillBg = new GradientDrawable();
+                fillBg.setCornerRadius(dp(14));
+                fillBg.setColor(primaryContainer);
+                final android.graphics.drawable.ClipDrawable clip = new android.graphics.drawable.ClipDrawable(
+                        fillBg, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL);
+                clip.setLevel(0);
+                final android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(
+                        new android.graphics.drawable.Drawable[]{baseBg, clip});
+                lockPill.setBackground(layers);
+
+                if (holdAnim[0] != null) holdAnim[0].cancel();
+                android.animation.ValueAnimator va = android.animation.ValueAnimator.ofInt(0, 10000);
+                va.setDuration(1200);
+                va.setInterpolator(new android.view.animation.LinearInterpolator());
+                va.addUpdateListener(anim -> clip.setLevel((int) anim.getAnimatedValue()));
+                va.addListener(new android.animation.AnimatorListenerAdapter() {
+                    private boolean cancelled = false;
+                    @Override public void onAnimationCancel(android.animation.Animator animation) { cancelled = true; }
+                    @Override public void onAnimationEnd(android.animation.Animator animation) {
+                        if (!cancelled && isLocked[0]) {
+                            isLocked[0] = false;
+                            unlockedThisPress[0] = true;
+                            if (persistLock && prefLockKey != null) {
+                                prefs.edit().putBoolean(prefLockKey, false).apply();
+                            }
+                            triggerHoldHaptic(v, true);
+                            renderState.run();
+                            Toast.makeText(MainActivity.this,
+                                    tr("🔓 स्लाइडर अनलॉक हुआ — बदलाव करके दोबारा लॉक करें",
+                                       "🔓 Slider unlocked — adjust then tap Lock"),
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+                holdAnim[0] = va;
+                va.start();
+                return true;
+            } else if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(false);
+                if (holdAnim[0] != null && holdAnim[0].isRunning()) {
+                    holdAnim[0].cancel();
+                }
+                if (!isLocked[0] && !unlockedThisPress[0] && action == android.view.MotionEvent.ACTION_UP) {
+                    isLocked[0] = true;
+                    if (persistLock && prefLockKey != null) {
+                        prefs.edit().putBoolean(prefLockKey, true).apply();
+                    }
+                    triggerHoldHaptic(v, false);
+                    renderState.run();
+                    Toast.makeText(MainActivity.this,
+                            tr("🔒 स्लाइडर लॉक किया गया", "🔒 Slider locked"),
+                            Toast.LENGTH_SHORT).show();
+                } else if (isLocked[0] && action == android.view.MotionEvent.ACTION_UP) {
+                    renderState.run();
+                    Toast.makeText(MainActivity.this,
+                            tr("🔒 अनलॉक करने के लिए 1.2 सेकंड दबाकर रखें", "🔒 Press & hold 1.2s to unlock"),
+                            Toast.LENGTH_SHORT).show();
+                } else {
+                    renderState.run();
+                }
+                return true;
+            }
+            return false;
+        });
+    }
+
     private void addSliderRow(LinearLayout parent, String label, String key, int min, int max, int step, String suffix) {
         int cur = clamp(prefs.getInt(key, min), min, max);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(4), 0, 0);
+
         TextView tv = new TextView(this);
         tv.setText(label + ": " + cur + suffix);
         tv.setTextSize(13.5f);
         tv.setTextColor(accentPrimary);
-        tv.setPadding(0, dp(4), 0, 0);
-        parent.addView(tv);
+        row.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        parent.addView(createSlider(min, max, step, cur, val -> {
+        TextView lockPill = createHoldLockPill();
+        row.addView(lockPill);
+        parent.addView(row);
+
+        Slider slider = createSlider(min, max, step, cur, val -> {
             tv.setText(label + ": " + val + suffix);
             prefs.edit().putInt(key, val).apply();
-        }));
+        });
+        parent.addView(slider);
+        attachHoldToUnlock(lockPill, slider, null, false);
     }
 
     private MaterialButton makePillOutlinedButton(String text) {
@@ -2425,9 +2557,12 @@ public class MainActivity extends AppCompatActivity {
                         Toast.LENGTH_LONG).show();
                 recreate();
             } else {
+                sessionAppUnlocked = true;
+                prefs.edit().putBoolean(Prefs.APP_LOCK_UNLOCKED_UNTIL_SCREEN_OFF, true).apply();
                 Toast.makeText(this,
-                        tr("ऐप लॉक व बायोमेट्रिक सुरक्षा चालू हो गई", "App Lock & Biometric Security enabled"),
-                        Toast.LENGTH_SHORT).show();
+                        tr("ऐप लॉक चालू — अब फोन लॉक होने के बाद ही बायोमेट्रिक/पिन माँगा जाएगा",
+                           "App Lock ON — will prompt only after phone screen locks"),
+                        Toast.LENGTH_LONG).show();
             }
         } catch (Exception e) {
             Toast.makeText(this, tr("ऐप लॉक चालू किया गया", "App Lock enabled"), Toast.LENGTH_SHORT).show();
@@ -2435,7 +2570,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void enforceAppLockIfNeeded() {
-        if (!prefs.getBoolean(Prefs.APP_LOCK_ENABLED, false) || sessionAppUnlocked) return;
+        if (!prefs.getBoolean(Prefs.APP_LOCK_ENABLED, false)) return;
+        boolean persistedUnlocked = prefs.getBoolean(Prefs.APP_LOCK_UNLOCKED_UNTIL_SCREEN_OFF, false);
+        if (sessionAppUnlocked && persistedUnlocked) return;
+        if (persistedUnlocked) {
+            sessionAppUnlocked = true;
+            return;
+        }
         try {
             BiometricManager bm = BiometricManager.from(this);
             int can = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK
@@ -2490,6 +2631,7 @@ public class MainActivity extends AppCompatActivity {
                         @Override
                         public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
                             sessionAppUnlocked = true;
+                            prefs.edit().putBoolean(Prefs.APP_LOCK_UNLOCKED_UNTIL_SCREEN_OFF, true).apply();
                             if (appLockOverlay != null) appLockOverlay.setVisibility(View.GONE);
                         }
                     });
@@ -2578,6 +2720,8 @@ public class MainActivity extends AppCompatActivity {
         valTv.setTypeface(Typeface.DEFAULT_BOLD);
         valTv.setTextColor(accentPrimary);
         row.addView(valTv);
+        TextView lockPill = createHoldLockPill();
+        row.addView(lockPill);
         parent.addView(row);
         Slider slider = new Slider(this);
         slider.setValueFrom((float) minPct);
@@ -2588,11 +2732,13 @@ public class MainActivity extends AppCompatActivity {
         slider.setTrackActiveTintList(ColorStateList.valueOf(accentPrimary));
         slider.setTrackInactiveTintList(ColorStateList.valueOf(strokeClr));
         slider.addOnChangeListener((s, value, fromUser) -> {
+            if (!slider.isEnabled()) return;
             int v = Math.max(minPct, Math.min(maxPct, Math.round(value)));
             valTv.setText(v + "%");
             prefs.edit().putInt(prefKey, v).apply();
         });
         parent.addView(slider);
+        attachHoldToUnlock(lockPill, slider, null, false);
     }
 
     private TextView makeQuickChip(String label, View.OnClickListener onClick) {
@@ -2739,6 +2885,8 @@ public class MainActivity extends AppCompatActivity {
         valTv.setTypeface(Typeface.DEFAULT_BOLD);
         valTv.setTextColor(accentPrimary);
         row.addView(valTv);
+        TextView lockPill = createHoldLockPill();
+        row.addView(lockPill);
         parent.addView(row);
 
         Slider slider = new Slider(this);
@@ -2746,7 +2894,11 @@ public class MainActivity extends AppCompatActivity {
         slider.setValueTo(maxVal);
         slider.setStepSize(step);
         slider.setValue(snapped);
+        slider.setThumbTintList(ColorStateList.valueOf(accentPrimary));
+        slider.setTrackActiveTintList(ColorStateList.valueOf(accentPrimary));
+        slider.setTrackInactiveTintList(ColorStateList.valueOf(strokeClr));
         slider.addOnChangeListener((s, v, fromUser) -> {
+            if (!slider.isEnabled()) return;
             int iv = Math.round(v);
             valTv.setText(iv + suffix);
             if (fromUser) {
@@ -2757,6 +2909,7 @@ public class MainActivity extends AppCompatActivity {
             }
         });
         parent.addView(slider);
+        attachHoldToUnlock(lockPill, slider, null, false);
     }
 
     private void startDirectGoogleDriveBackup() {
@@ -2978,17 +3131,33 @@ public class MainActivity extends AppCompatActivity {
             }
         };
 
-        TextView backBtn = makeQuickChip(tr("← वापस", "← Back"), v -> closeTestCenter.run());
-        backBtn.setTextSize(13f);
+        GradientDrawable topBarBg = new GradientDrawable();
+        topBarBg.setColor(bgCard);
+        topBarBg.setCornerRadius(dp(18));
+        topBarBg.setStroke(dp(1), strokeClr);
+        topRow.setBackground(topBarBg);
+        topRow.setPadding(dp(10), dp(10), dp(12), dp(10));
+
+        TextView backBtn = new TextView(this);
+        backBtn.setText(tr("← वापस", "← Back"));
+        backBtn.setTextSize(13.5f);
+        backBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        backBtn.setTextColor(onPrimaryContainer);
         backBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+        GradientDrawable backBg = new GradientDrawable();
+        backBg.setColor(primaryContainer);
+        backBg.setCornerRadius(dp(20));
+        backBg.setStroke(dp(1), accentPrimary);
+        backBtn.setBackground(backBg);
+        backBtn.setOnClickListener(v -> closeTestCenter.run());
         topRow.addView(backBtn);
 
         TextView titleTv = new TextView(this);
-        titleTv.setText(tr("टेस्ट सेंटर (सक्रिय अलार्म)", "Test Center (Active Features)"));
+        titleTv.setText(tr("टेस्ट सेंटर", "Test Center"));
         titleTv.setTextSize(16.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(textPrimary);
-        titleTv.setPadding(dp(10), 0, dp(4), 0);
+        titleTv.setPadding(dp(12), 0, dp(4), 0);
         topRow.addView(titleTv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         testCenterOverlay.addView(topRow, trLp);
 
@@ -3087,6 +3256,10 @@ public class MainActivity extends AppCompatActivity {
         monitorMainCol.setVisibility(View.GONE);
         testCenterOverlay.setVisibility(View.VISIBLE);
         activeSubPageCloseAction = closeTestCenter;
+        MaterialButton bottomBack = makePillOutlinedButton(tr("← होम स्क्रीन पर वापस जाएँ", "← Back to Home Screen"));
+        bottomBack.setOnClickListener(v -> closeTestCenter.run());
+        testCenterOverlay.addView(bottomBack);
+
         scrollParentToTop(testCenterOverlay);
 
         int animMs = DeviceCompat.tabAnimDurationMs(this);
@@ -3161,6 +3334,8 @@ public class MainActivity extends AppCompatActivity {
         valTv.setTypeface(Typeface.DEFAULT_BOLD);
         valTv.setTextColor(accentPrimary);
         row.addView(valTv);
+        TextView lockPill = createHoldLockPill();
+        row.addView(lockPill);
         parent.addView(row);
 
         Slider slider = new Slider(this);
@@ -3172,11 +3347,13 @@ public class MainActivity extends AppCompatActivity {
         slider.setTrackActiveTintList(ColorStateList.valueOf(accentPrimary));
         slider.setTrackInactiveTintList(ColorStateList.valueOf(strokeClr));
         slider.addOnChangeListener((s, value, fromUser) -> {
+            if (!slider.isEnabled()) return;
             int v = Math.max(10, Math.min(100, Math.round(value)));
             valTv.setText(v + "%");
             prefs.edit().putInt(prefKey, v).apply();
         });
         parent.addView(slider);
+        attachHoldToUnlock(lockPill, slider, null, false);
     }
 
     private LinearLayout findCollapsibleInner(View child) {
@@ -3967,6 +4144,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        enforceAppLockIfNeeded();
         updatePermissionButtons();
         try { syncServiceWithChargerState(); } catch (Throwable ignored) {}
         updateScheduleSummary();

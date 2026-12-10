@@ -18,6 +18,27 @@ public class ChargeAlarmApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        try {
+            android.content.BroadcastReceiver screenOffReceiver = new android.content.BroadcastReceiver() {
+                @Override
+                public void onReceive(android.content.Context context, Intent intent) {
+                    if (intent != null && Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                        try {
+                            Prefs.get(context).edit()
+                                    .putBoolean(Prefs.APP_LOCK_UNLOCKED_UNTIL_SCREEN_OFF, false)
+                                    .apply();
+                            MainActivity.markScreenLocked();
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            };
+            android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenOffReceiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(screenOffReceiver, filter);
+            }
+        } catch (Throwable ignored) {}
         final Thread.UncaughtExceptionHandler defaultHandler = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
             try {
@@ -39,7 +60,7 @@ public class ChargeAlarmApp extends Application {
     private String buildCrashReport(Thread thread, Throwable throwable) {
         StringWriter sw = new StringWriter();
         PrintWriter pw = new PrintWriter(sw);
-        pw.println("ChargeAlarm v8.2 Crash Report");
+        pw.println("ChargeAlarm v22.0 Crash Report");
         pw.println("Time: " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()));
         pw.println("Device: " + Build.MANUFACTURER + " " + Build.MODEL + " (SDK " + Build.VERSION.SDK_INT + ")");
         pw.println("Thread: " + (thread != null ? thread.getName() : "unknown"));

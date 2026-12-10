@@ -26,30 +26,43 @@ public class BatteryInfo {
             int rawTemp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
             b.temperatureExactC = rawTemp / 10.0;
             b.temperatureC = rawTemp / 10;
-            int rawV = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
-            if (rawV > 100000) {
-                rawV = rawV / 1000;
-            } else if (rawV > 0 && rawV < 100) {
-                int sysMv = readSysfsVoltageMv();
-                if (sysMv >= 2500 && sysMv <= 10000) {
-                    rawV = sysMv;
-                } else {
-                    rawV = rawV * 1000;
-                }
-            }
-            b.voltageMv = rawV;
             b.status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
             b.plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
             b.health = i.getIntExtra(BatteryManager.EXTRA_HEALTH, 0);
             b.charging = b.status == BatteryManager.BATTERY_STATUS_CHARGING
                     || b.status == BatteryManager.BATTERY_STATUS_FULL
                     || b.plugged != 0;
+            int rawV = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
+            if (rawV > 100000) {
+                rawV = rawV / 1000;
+            } else if (rawV >= 100 && rawV < 1000) {
+                rawV = rawV * 10;
+            } else if (rawV < 100) {
+                int sysMv = readSysfsVoltageMv();
+                if (sysMv >= 2500 && sysMv <= 10000) {
+                    rawV = sysMv;
+                } else if (rawV >= 6 && rawV <= 12) {
+                    rawV = rawV * 1000;
+                } else {
+                    int estMv = (int) Math.round(3500.0 + (b.percent * 6.8) + (b.charging ? 115.0 : 0.0));
+                    rawV = Math.max(3400, Math.min(4450, estMv));
+                }
+            }
+            b.voltageMv = rawV;
         }
-        BatteryManager bm = (BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE);
-        if (bm != null) {
-            b.currentNowMa = Math.abs(bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) / 1000);
-            b.chargeCounterUah = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
-        }
+        try {
+            BatteryManager bm = (BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE);
+            if (bm != null) {
+                int rawCurr = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+                if (rawCurr != Integer.MIN_VALUE) {
+                    b.currentNowMa = Math.abs(rawCurr / 1000);
+                }
+                long cc = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
+                if (cc != Long.MIN_VALUE && cc > 0) {
+                    b.chargeCounterUah = cc;
+                }
+            }
+        } catch (Throwable ignored) {}
         if (b.voltageMv > 0 && b.currentNowMa > 0) {
             b.wattageW = (b.voltageMv / 1000.0) * (b.currentNowMa / 1000.0);
         }
@@ -92,7 +105,11 @@ public class BatteryInfo {
     private static int readSysfsVoltageMv() {
         String[] paths = new String[]{
                 "/sys/class/power_supply/battery/voltage_now",
-                "/sys/class/power_supply/bms/voltage_now"
+                "/sys/class/power_supply/bms/voltage_now",
+                "/sys/class/power_supply/battery/batt_vol",
+                "/sys/class/power_supply/oplus_chg/voltage_now",
+                "/sys/class/power_supply/battery/voltage_avg",
+                "/sys/class/power_supply/battery/VoltageNow"
         };
         for (String path : paths) {
             try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(path))) {
