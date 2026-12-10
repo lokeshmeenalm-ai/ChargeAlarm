@@ -58,6 +58,9 @@ public class Prefs {
     public static final String GUIDED_MODE_ENABLED = "guided_mode_enabled";
     public static final String PROFILE_PERSONAL_VOICE = "profile_personal_voice";
     public static final String CUSTOM_PLUG_GREETING = "custom_plug_greeting";
+    public static final String AUTO_CLOUD_SYNC = "auto_cloud_sync";
+    public static final String LAST_CLOUD_BACKUP_TIME = "last_cloud_backup_time";
+    public static final String LAST_CLOUD_SYNC_TIME = "last_cloud_sync_time";
     public static final String CUSTOM_UNPLUG_GREETING = "custom_unplug_greeting";
     public static final String THEME_PALETTE = "theme_palette";
     public static final String AMOLED_DARK_MODE = "amoled_dark_mode";

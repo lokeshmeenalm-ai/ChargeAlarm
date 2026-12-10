@@ -100,7 +100,7 @@ public class MainActivity extends AppCompatActivity {
     private int currentTabId = R.id.nav_monitor;
     private TextView customAlertModeLabel, motionSensLabel;
     private TextView activeDashSafety, activeDashAlarms, activeDashVoice;
-    private TextView profileSummaryLabel, profileNameHeading;
+    private TextView profileSummaryLabel, profileNameHeading, cloudBackupStatusLabel;
     private ImageView profileAvatarView, monitorAvatarView, topProfileAvatar;
     private MaterialButton settingsTopBtn;
     private BottomNavigationView bottomNavView;
@@ -134,6 +134,44 @@ public class MainActivity extends AppCompatActivity {
                     String val = uri != null ? uri.toString() : "";
                     prefs.edit().putString(Prefs.ALARM_RINGTONE_URI, val).apply();
                     updateRingtoneLabel();
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> cloudBackupCreateLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), res -> {
+                if (res.getResultCode() == RESULT_OK && res.getData() != null && res.getData().getData() != null) {
+                    try {
+                        int count = CloudBackupManager.exportToUri(this, res.getData().getData());
+                        updateCloudBackupStatusLabel();
+                        Toast.makeText(this,
+                                tr("☁️ क्लाउड बैकअप सफलतापूर्वक सेव हुआ (" + count + " सेटिंग्स व रिकॉर्ड)",
+                                   "☁️ Cloud backup saved successfully (" + count + " items)"),
+                                Toast.LENGTH_LONG).show();
+                    } catch (Exception e) {
+                        Toast.makeText(this,
+                                tr("बैकअप सेव करने में त्रुटि: " + e.getMessage(),
+                                   "Backup failed: " + e.getMessage()),
+                                Toast.LENGTH_LONG).show();
+                    }
+                }
+            });
+
+    private final ActivityResultLauncher<Intent> cloudBackupRestoreLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), res -> {
+                if (res.getResultCode() == RESULT_OK && res.getData() != null && res.getData().getData() != null) {
+                    try {
+                        int count = CloudBackupManager.importFromUri(this, res.getData().getData());
+                        Toast.makeText(this,
+                                tr("🔄 क्लाउड बैकअप रीस्टोर हुआ (" + count + " आइटम) — ऐप अपडेट हो रहा है",
+                                   "🔄 Cloud backup restored (" + count + " items) — refreshing app"),
+                                Toast.LENGTH_LONG).show();
+                        recreate();
+                    } catch (Exception e) {
+                        Toast.makeText(this,
+                                tr("बैकअप रीस्टोर नहीं हो सका: मान्य ChargeAlarm बैकअप फ़ाइल चुनें",
+                                   "Restore failed: please choose a valid ChargeAlarm backup file"),
+                                Toast.LENGTH_LONG).show();
+                    }
                 }
             });
 
@@ -550,20 +588,13 @@ public class MainActivity extends AppCompatActivity {
         sv.addView(col);
 
 
-        LinearLayout alarmHeaderRow = new LinearLayout(this);
-        alarmHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
-        alarmHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams ahrLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        ahrLp.bottomMargin = dp(6);
         TextView alarmSecTitle = new TextView(this);
-        alarmSecTitle.setText(tr("अलार्म नियंत्रण", "Alarm Controls"));
-        alarmSecTitle.setTextSize(12.5f);
+        alarmSecTitle.setText(tr("अलार्म और नोटिफिकेशन नियंत्रण", "Alarm & Notification Controls"));
+        alarmSecTitle.setTextSize(14f);
         alarmSecTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        alarmSecTitle.setTextColor(textSub);
-        alarmHeaderRow.addView(alarmSecTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        alarmHeaderRow.addView(makeExpandToggleChip(col));
-        col.addView(alarmHeaderRow, ahrLp);
+        alarmSecTitle.setTextColor(textPrimary);
+        alarmSecTitle.setPadding(dp(4), dp(2), dp(4), dp(8));
+        col.addView(alarmSecTitle);
         LinearLayout rulesCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(rulesCard, tr("चार्जिंग अलार्म कंट्रोल", "Charging Alarm Controls"),
                 tr("हर फीचर के लिए अलग Material 3 ऑन/ऑफ स्विच", "Dedicated Material 3 toggle for every alert"));
@@ -700,7 +731,6 @@ public class MainActivity extends AppCompatActivity {
                             Toast.LENGTH_SHORT).show();
                     recreate();
                 }));
-        safetyQuickBar.addView(makeExpandToggleChip(col));
         android.widget.HorizontalScrollView sqHsv = new android.widget.HorizontalScrollView(this);
         sqHsv.setHorizontalScrollBarEnabled(false);
         sqHsv.addView(safetyQuickBar);
@@ -884,10 +914,12 @@ public class MainActivity extends AppCompatActivity {
     // TAB 4: History, Weekly Battery Health Chart + Smart Suggestions Panel
     private View buildHistoryTab() {
         ScrollView sv = new ScrollView(this);
-        sv.setClipToPadding(false);
+        sv.setClipToPadding(true);
+        sv.setClipChildren(true);
+        sv.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(16), dp(6), dp(16), dp(56));
+        col.setPadding(dp(14), dp(6), dp(14), dp(28));
         sv.addView(col);
 
         LinearLayout segWrap = new LinearLayout(this);
@@ -971,27 +1003,29 @@ public class MainActivity extends AppCompatActivity {
         kpiRow.addView(makeKpi(tr("औसत गेन", "AVG GAIN"), kpiGain, dp(4), dp(4)));
         kpiRow.addView(makeKpi(tr("औसत समय", "AVG TIME"), kpiAvgTime, 0, dp(4)));
         histChargingContainer.addView(kpiRow);
-        LinearLayout histQuickRow = new LinearLayout(this);
-        histQuickRow.setOrientation(LinearLayout.HORIZONTAL);
-        histQuickRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams hqrLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        hqrLp.bottomMargin = dp(6);
         TextView histSecLabel = new TextView(this);
         histSecLabel.setText(tr("विश्लेषण और सेशन रिपोर्ट", "Analytics & Session Reports"));
-        histSecLabel.setTextSize(12f);
+        histSecLabel.setTextSize(14f);
         histSecLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        histSecLabel.setTextColor(textSub);
-        histQuickRow.addView(histSecLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        histQuickRow.addView(makeExpandToggleChip(histChargingContainer));
-        histChargingContainer.addView(histQuickRow, hqrLp);
+        histSecLabel.setTextColor(textPrimary);
+        histSecLabel.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        histSecLabel.setPadding(dp(4), dp(4), dp(4), dp(8));
+        LinearLayout.LayoutParams hslLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hslLp.topMargin = dp(2);
+        hslLp.bottomMargin = dp(6);
+        histChargingContainer.addView(histSecLabel, hslLp);
 
         LinearLayout chartCard = addCard(histChargingContainer, dp(18), dp(16), dp(14));
         addCardHeader(chartCard, tr("साप्ताहिक बैटरी हेल्थ चार्ट", "Weekly Battery Health Chart"),
                 tr("पिछले 7 दिनों/सेशन का बैटरी स्वास्थ्य स्कोर", "Battery health score trend across recent sessions"));
         healthChartView = new HealthChartView(this);
         healthChartView.setDarkTheme(isDark);
-        chartCard.addView(healthChartView);
+        LinearLayout.LayoutParams hcvLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hcvLp.topMargin = dp(8);
+        hcvLp.bottomMargin = dp(4);
+        chartCard.addView(healthChartView, hcvLp);
 
         LinearLayout idleCard = addCard(histChargingContainer, dp(18), dp(16), dp(14));
         boolean showDevHist = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
@@ -1113,19 +1147,19 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout setTopRow = new LinearLayout(this);
         setTopRow.setOrientation(LinearLayout.HORIZONTAL);
         setTopRow.setGravity(Gravity.CENTER_VERTICAL);
+        setTopRow.setPadding(dp(2), dp(2), dp(2), dp(4));
         LinearLayout.LayoutParams strLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        strLp.bottomMargin = dp(8);
+        strLp.bottomMargin = dp(10);
 
         setTopRow.addView(makeQuickChip(tr("← वापस", "← Back"), v -> returnFromSettingsTab()));
         TextView setTitle = new TextView(this);
-        setTitle.setText(tr("प्रोफ़ाइल और सभी सेटिंग्स", "Profile & All Settings"));
-        setTitle.setTextSize(14f);
+        setTitle.setText(tr("प्रोफ़ाइल और सेटिंग्स", "Profile & Settings"));
+        setTitle.setTextSize(17f);
         setTitle.setTypeface(Typeface.DEFAULT_BOLD);
         setTitle.setTextColor(textPrimary);
-        setTitle.setPadding(dp(6), 0, dp(6), 0);
+        setTitle.setPadding(dp(8), 0, dp(4), 0);
         setTopRow.addView(setTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        setTopRow.addView(makeExpandToggleChip(col));
         col.addView(setTopRow, strLp);
         LinearLayout profileCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(profileCard,
@@ -1251,6 +1285,68 @@ public class MainActivity extends AppCompatActivity {
 
         updateProfileSummaryLabel();
         updateProfileAvatarViews();
+
+        // 0a. Cloud Backup & Data Sync Card (Google Auto-Sync + Google Drive Backup & Restore)
+        LinearLayout cloudCard = addCard(col, dp(18), dp(16), dp(14));
+        addCardHeader(cloudCard,
+                tr("☁️ क्लाउड बैकअप और डेटा सिंक", "☁️ Cloud Backup & Data Sync"),
+                tr("Google Drive और Google अकाउंट सिंक से अपनी सेटिंग्स, वॉइस अलर्ट व हिस्ट्री सुरक्षित रखें",
+                   "Keep settings, voice alerts & history safe across devices with Google Drive & Auto-Sync"));
+
+        cloudBackupStatusLabel = new TextView(this);
+        cloudBackupStatusLabel.setTextSize(12f);
+        cloudBackupStatusLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        cloudBackupStatusLabel.setTextColor(accentPrimary);
+        cloudBackupStatusLabel.setPadding(dp(12), dp(9), dp(12), dp(9));
+        GradientDrawable cbBg = new GradientDrawable();
+        cbBg.setColor(primaryContainer);
+        cbBg.setCornerRadius(dp(14));
+        cloudBackupStatusLabel.setBackground(cbBg);
+        LinearLayout.LayoutParams cbsLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbsLp.topMargin = dp(4);
+        cbsLp.bottomMargin = dp(8);
+        cloudCard.addView(cloudBackupStatusLabel, cbsLp);
+        updateCloudBackupStatusLabel();
+
+        addSwitchRow(cloudCard,
+                tr("Google अकाउंट ऑटो-सिंक", "Google Account Auto-Sync"),
+                tr("बदलाव होने पर सेटिंग्स अपने-आप Google क्लाउड बैकअप में सिंक हों",
+                   "Automatically sync settings to Android Google Auto Backup"),
+                Prefs.AUTO_CLOUD_SYNC, () -> {
+                    CloudBackupManager.triggerGoogleAutoBackup(this);
+                    updateCloudBackupStatusLabel();
+                });
+
+        LinearLayout cloudBtns = new LinearLayout(this);
+        cloudBtns.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams cbrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cbrLp.topMargin = dp(6);
+
+        MaterialButton driveBackupBtn = makePillOutlinedButton(tr("☁️ Drive बैकअप सेव", "☁️ Save to Drive"));
+        driveBackupBtn.setOnClickListener(v -> startCloudBackupExport());
+        LinearLayout.LayoutParams cb1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cb1Lp.rightMargin = dp(6);
+        cloudBtns.addView(driveBackupBtn, cb1Lp);
+
+        MaterialButton driveRestoreBtn = makePillOutlinedButton(tr("🔄 क्लाउड रीस्टोर", "🔄 Cloud Restore"));
+        driveRestoreBtn.setOnClickListener(v -> startCloudBackupRestore());
+        LinearLayout.LayoutParams cb2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cb2Lp.leftMargin = dp(6);
+        cloudBtns.addView(driveRestoreBtn, cb2Lp);
+        cloudCard.addView(cloudBtns, cbrLp);
+
+        MaterialButton syncNowBtn = makePillOutlinedButton(tr("✨ अभी Google क्लाउड सिंक करें", "✨ Sync Now to Google Cloud"));
+        syncNowBtn.setOnClickListener(v -> {
+            CloudBackupManager.triggerGoogleAutoBackup(this);
+            updateCloudBackupStatusLabel();
+            Toast.makeText(this,
+                    tr("☁️ डेटा Google क्लाउड सिंक के लिए अपडेट हो गया",
+                       "☁️ Settings queued for Google Cloud Auto-Sync"),
+                    Toast.LENGTH_SHORT).show();
+        });
+        cloudCard.addView(syncNowBtn);
 
         // 0b. Interactive Guided Tutorial Mode Card
         LinearLayout guideCard = addCard(col, dp(18), dp(16), dp(14));
@@ -1928,13 +2024,16 @@ public class MainActivity extends AppCompatActivity {
             row.setText(item);
             row.setTextSize(12.5f);
             row.setTextColor(textPrimary);
-            row.setPadding(dp(14), dp(11), dp(14), dp(11));
+            row.setLineSpacing(dp(2), 1f);
+            row.setPadding(dp(14), dp(12), dp(14), dp(12));
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(bgTile);
             bg.setCornerRadius(dp(16));
+            bg.setStroke(dp(1), strokeClr);
             row.setBackground(bg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(2);
             lp.bottomMargin = dp(6);
             historyContainer.addView(row, lp);
         }
@@ -2086,12 +2185,22 @@ public class MainActivity extends AppCompatActivity {
         if (tabHistory != null) tabHistory.setVisibility(View.GONE);
         if (tabSettings != null) {
             tabSettings.setVisibility(View.VISIBLE);
+            if (tabSettings instanceof ScrollView) {
+                tabSettings.scrollTo(0, 0);
+            }
             int animMs = DeviceCompat.tabAnimDurationMs(this);
             if (animMs > 0) {
                 tabSettings.setAlpha(0f);
-                tabSettings.animate().alpha(1f).setDuration(animMs).start();
+                tabSettings.setTranslationY(dp(16));
+                tabSettings.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setDuration(animMs)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                        .start();
             } else {
                 tabSettings.setAlpha(1f);
+                tabSettings.setTranslationY(0f);
             }
         }
         updateSettingsTopBtnStyle(true);
@@ -2175,44 +2284,37 @@ public class MainActivity extends AppCompatActivity {
         return tv;
     }
 
-    private TextView makeExpandToggleChip(LinearLayout container) {
-        final boolean[] allOpen = new boolean[]{false};
-        TextView tv = new TextView(this);
-        tv.setText(tr("सभी खोलें ▼", "Expand All ▼"));
-        tv.setTextSize(11f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setTextColor(accentPrimary);
-        tv.setPadding(dp(10), dp(6), dp(10), dp(6));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(16));
-        bg.setColor(bgTile);
-        bg.setStroke(dp(1), strokeClr);
-        tv.setBackground(bg);
-        tv.setOnClickListener(v -> {
-            allOpen[0] = !allOpen[0];
-            setAllCollapsibleExpanded(container, allOpen[0]);
-            tv.setText(allOpen[0] ? tr("सभी बंद करें ▲", "Collapse All ▲") : tr("सभी खोलें ▼", "Expand All ▼"));
-        });
-        return tv;
+    private void updateCloudBackupStatusLabel() {
+        if (cloudBackupStatusLabel != null) {
+            cloudBackupStatusLabel.setText(CloudBackupManager.formatStatus(this, isHi));
+        }
     }
 
-    private void setAllCollapsibleExpanded(LinearLayout container, boolean expand) {
-        if (container == null) return;
+    private void startCloudBackupExport() {
         try {
-            if (DeviceCompat.isSafeForTransitions(this)) {
-                android.transition.TransitionManager.beginDelayedTransition(container);
-            }
-        } catch (Exception ignored) {}
-        for (int i = 0; i < container.getChildCount(); i++) {
-            LinearLayout card = findCollapsibleInner(container.getChildAt(i));
-            if (card == null || card.getChildCount() < 2) continue;
-            View first = card.getChildAt(0);
-            View body = card.getChildAt(1);
-            View arrow = first.findViewWithTag("CARD_ARROW");
-            body.setVisibility(expand ? View.VISIBLE : View.GONE);
-            if (arrow instanceof TextView) {
-                ((TextView) arrow).setText(expand ? "▲" : "▼");
-            }
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, CloudBackupManager.suggestedFileName());
+            cloudBackupCreateLauncher.launch(intent);
+        } catch (Exception e) {
+            Toast.makeText(this,
+                    tr("क्लाउड पिकर खुल नहीं सका", "Could not open cloud document picker"),
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void startCloudBackupRestore() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain"});
+            cloudBackupRestoreLauncher.launch(intent);
+        } catch (Exception e) {
+            Toast.makeText(this,
+                    tr("बैकअप फ़ाइल पिकर खुल नहीं सका", "Could not open backup file picker"),
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
