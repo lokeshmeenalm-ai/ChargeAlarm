@@ -17,3 +17,4 @@ v14.0: 4-tab bottom nav, Top Bar Settings & Profile icon, compact side Fast Char
 v15.0: Google-Apps unified Profile Settings hub, DND Max Volume % slider (non-rising gentle DND alarm), reorganized History tab, and proactive Alarms/Safety quick presets.
 v16.0: Proportional BatteryGaugeView (0 overlap), removed 80/85/90/100 quick buttons, Profile Dark Mode/Notification Shortcut/Biometric App Lock, and Lock Screen Widget with ETA, Alarm status & Sensor icons.
 v17.0: Google Material You Hero Home, clean Top Header (App Name + Profile Icon only), speedBanner in Safety tab, Test Alarm in Profile, prominent Profile Name Banner, and Alarms preset chips removed.
+v17.1: Fix startup NullPointerException crash in refreshStats() by null-guarding all statusPill and speedBanner UI updates.
