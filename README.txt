@@ -18,3 +18,4 @@ v15.0: Google-Apps unified Profile Settings hub, DND Max Volume % slider (non-ri
 v16.0: Proportional BatteryGaugeView (0 overlap), removed 80/85/90/100 quick buttons, Profile Dark Mode/Notification Shortcut/Biometric App Lock, and Lock Screen Widget with ETA, Alarm status & Sensor icons.
 v17.0: Google Material You Hero Home, clean Top Header (App Name + Profile Icon only), speedBanner in Safety tab, Test Alarm in Profile, prominent Profile Name Banner, and Alarms preset chips removed.
 v17.1: Fix startup NullPointerException crash in refreshStats() by null-guarding all statusPill and speedBanner UI updates.
+v18.0: Remove Expand All from all tabs, add Cloud Backup & Data Sync (Google Drive SAF + Google Auto-Sync), modern Material 3 Profile & Settings transition, and fix History tab scroll overlap.
