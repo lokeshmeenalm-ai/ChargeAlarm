@@ -21,4 +21,4 @@ v17.1: Fix startup NullPointerException crash in refreshStats() by null-guarding
 v18.0: Remove Expand All from all tabs, add Cloud Backup & Data Sync (Google Drive SAF + Google Auto-Sync), modern Material 3 Profile & Settings transition, and fix History tab scroll overlap.
 v19.0: Upgraded Google Drive + Local Backup/Restore & File Manager, Zero-RAM Auto-Backup Schedule, and collapsible Advanced Settings drawers across all 5 tabs. (verified) - ready
 v20.0: 100% Zero-Scroll Monitor tab default fit, Android Settings-style Full-Screen sub-page navigation with Back button & system Back support across all tabs, balanced larger category cards, and smooth slide-fade animations.
-v21.0: Target slider Lock/Unlock, dedicated Home 'Test' button with Dynamic Test Center, uniform Material 3 vector icons across all sections, new Zero-RAM Advanced Settings, and critical Voltage (mV/V) & Battery Health stabilization fixes.
+v21.0: Target slider Lock/Unlock, dedicated Home 'Test' button with Dynamic Test Center, uniform Material 3 vector icons across all sections, new Zero-RAM Advanced Settings, and critical Voltage (mV/V) & Battery Health stabilization fixes. (verified)
