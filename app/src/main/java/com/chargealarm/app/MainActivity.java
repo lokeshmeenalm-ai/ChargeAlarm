@@ -2688,8 +2688,7 @@ public class MainActivity extends AppCompatActivity {
         java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", java.util.Locale.getDefault());
         for (int i = 0; i < files.length; i++) {
             String kb = String.format(java.util.Locale.US, "%.1f KB", Math.max(0.1, files[i].length() / 1024.0));
-            labels[i] = files[i].getName() + "
-" + fmt.format(new java.util.Date(files[i].lastModified())) + " • " + kb;
+            labels[i] = files[i].getName() + "\n" + fmt.format(new java.util.Date(files[i].lastModified())) + " - " + kb;
         }
         new AlertDialog.Builder(this)
                 .setTitle(tr("लोकल बैकअप फ़ाइल मैनेजर (" + files.length + ")", "Local Backup Manager (" + files.length + ")"))
