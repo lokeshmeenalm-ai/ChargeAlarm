@@ -707,15 +707,15 @@ public class MainActivity extends AppCompatActivity {
         col.addView(sqHsv, sqbLp);
 
         speedBanner = new TextView(this);
-        speedBanner.setTextSize(12f);
-        speedBanner.setTypeface(Typeface.DEFAULT_BOLD);
-        speedBanner.setGravity(Gravity.CENTER);
-        speedBanner.setPadding(dp(12), dp(8), dp(12), dp(8));
+        { if (speedBanner != null) speedBanner.setTextSize(12f); }
+        { if (speedBanner != null) speedBanner.setTypeface(Typeface.DEFAULT_BOLD); }
+        { if (speedBanner != null) speedBanner.setGravity(Gravity.CENTER); }
+        { if (speedBanner != null) speedBanner.setPadding(dp(12), dp(8), dp(12), dp(8)); }
         LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         sblp.bottomMargin = dp(8);
-        speedBanner.setLayoutParams(sblp);
-        speedBanner.setVisibility(View.GONE);
+        { if (speedBanner != null) speedBanner.setLayoutParams(sblp); }
+        { if (speedBanner != null) speedBanner.setVisibility(View.GONE); }
         col.addView(speedBanner);
         LinearLayout autoCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(autoCard, (prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false) ? tr("ज़ीरो-रैम और ऑटो कंट्रोल", "Zero-RAM & Auto Controls") : tr("ऑटो चार्जिंग कंट्रोल", "Auto Charging Controls")),
@@ -2954,40 +2954,40 @@ public class MainActivity extends AppCompatActivity {
         // Fast Charging Detector Live Banner
         if (speedBanner != null) {
             if (prefs.getBoolean(Prefs.FAST_CHARGE_DETECTOR_ENABLED, true)) {
-                speedBanner.setVisibility(View.VISIBLE);
+                { if (speedBanner != null) speedBanner.setVisibility(View.VISIBLE); }
                 GradientDrawable sbg = new GradientDrawable();
                 sbg.setCornerRadius(dp(20));
                 if (!b.charging) {
                     sbg.setColor(bgTile);
                     sbg.setStroke(dp(1), strokeClr);
-                    speedBanner.setText(tr("⚡ फास्ट चार्जिंग डिटेक्टर तैयार — चार्जर जोड़ें", "⚡ Fast Charging Detector Ready"));
-                    speedBanner.setTextColor(textSub);
+                    { if (speedBanner != null) speedBanner.setText(tr("⚡ फास्ट चार्जिंग डिटेक्टर तैयार — चार्जर जोड़ें", "⚡ Fast Charging Detector Ready")); }
+                    { if (speedBanner != null) speedBanner.setTextColor(textSub); }
                 } else if (b.wattageW >= 25.0) {
                     sbg.setColor(0x2610B981);
                     sbg.setStroke(dp(1), ACCENT_GREEN);
-                    speedBanner.setText(tr("⚡ सुपर फास्ट चार्जिंग", "⚡ Super Fast Charging")
-                            + String.format(Locale.US, " (%.1f W)", b.wattageW));
-                    speedBanner.setTextColor(ACCENT_GREEN);
+                    { if (speedBanner != null) speedBanner.setText(tr("⚡ सुपर फास्ट चार्जिंग", "⚡ Super Fast Charging")
+                            + String.format(Locale.US, " (%.1f W)", b.wattageW)); }
+                    { if (speedBanner != null) speedBanner.setTextColor(ACCENT_GREEN); }
                 } else if (b.wattageW >= 12.0 || b.currentNowMa >= 2200) {
                     sbg.setColor(primaryContainer);
-                    speedBanner.setText(tr("⚡ फास्ट चार्जिंग चालू है", "⚡ Fast Charging")
-                            + String.format(Locale.US, " (%.1f W)", b.wattageW));
-                    speedBanner.setTextColor(onPrimaryContainer);
+                    { if (speedBanner != null) speedBanner.setText(tr("⚡ फास्ट चार्जिंग चालू है", "⚡ Fast Charging")
+                            + String.format(Locale.US, " (%.1f W)", b.wattageW)); }
+                    { if (speedBanner != null) speedBanner.setTextColor(onPrimaryContainer); }
                 } else if (b.wattageW >= 5.0 || b.currentNowMa >= 900) {
                     sbg.setColor(0x26F59E0B);
                     sbg.setStroke(dp(1), ACCENT_AMBER);
-                    speedBanner.setText(tr("● सामान्य चार्जिंग", "● Normal Charging")
-                            + String.format(Locale.US, " (%.1f W)", b.wattageW));
-                    speedBanner.setTextColor(ACCENT_AMBER);
+                    { if (speedBanner != null) speedBanner.setText(tr("● सामान्य चार्जिंग", "● Normal Charging")
+                            + String.format(Locale.US, " (%.1f W)", b.wattageW)); }
+                    { if (speedBanner != null) speedBanner.setTextColor(ACCENT_AMBER); }
                 } else {
                     sbg.setColor(0x26EF4444);
                     sbg.setStroke(dp(1), ACCENT_RED);
-                    speedBanner.setText(tr("⚠ धीमी चार्जिंग — कृपया केबल/एडॉप्टर जाँचें", "⚠ Slow Charging — Check Cable"));
-                    speedBanner.setTextColor(ACCENT_RED);
+                    { if (speedBanner != null) speedBanner.setText(tr("⚠ धीमी चार्जिंग — कृपया केबल/एडॉप्टर जाँचें", "⚠ Slow Charging — Check Cable")); }
+                    { if (speedBanner != null) speedBanner.setTextColor(ACCENT_RED); }
                 }
-                speedBanner.setBackground(sbg);
+                { if (speedBanner != null) speedBanner.setBackground(sbg); }
             } else {
-                speedBanner.setVisibility(View.GONE);
+                { if (speedBanner != null) speedBanner.setVisibility(View.GONE); }
             }
         }
 
@@ -3000,14 +3000,14 @@ public class MainActivity extends AppCompatActivity {
         statusPill.setBackground(pillBg);
         boolean devModePill = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
         if (devModePill) {
-            statusPill.setText(active ? "⚡" : "0R");
-            statusPill.setTextColor(active ? ACCENT_GREEN : textSub);
+            { if (statusPill != null) statusPill.setText(active ? "⚡" : "0R"); }
+            { if (statusPill != null) statusPill.setTextColor(active ? ACCENT_GREEN : textSub); }
         }
         } else {
-            statusPill.setText(active ? "⚡" : "●");
-            statusPill.setTextColor(active ? ACCENT_GREEN : textSub);
+            { if (statusPill != null) statusPill.setText(active ? "⚡" : "●"); }
+            { if (statusPill != null) statusPill.setTextColor(active ? ACCENT_GREEN : textSub); }
         }
-        statusPill.setTextColor(active ? ACCENT_GREEN : textSub);
+        { if (statusPill != null) statusPill.setTextColor(active ? ACCENT_GREEN : textSub); }
 
         if (ramStatusText != null) {
             ramStatusText.setText(active
