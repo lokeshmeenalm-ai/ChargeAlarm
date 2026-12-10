@@ -3066,7 +3066,7 @@ public class MainActivity extends AppCompatActivity {
             addTestCenterRow(testCenterOverlay,
                     tr("चार्जर प्लग-इन वॉइस अनाउंसमेंट", "Charger Plug-In Voice Announcement"),
                     tr("आपके नाम और कस्टम संदेश के साथ लाइव वॉइस सुनें", "Hear live plug-in voice greeting"),
-                    () -> VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.connectedText(this)));
+                    () -> VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.connectedText(this, pct, Prefs.effectiveTargetPercent(this), -1)));
             addTestCenterRow(testCenterOverlay,
                     tr("चार्जर अनप्लग वॉइस अनाउंसमेंट", "Charger Unplug Voice Announcement"),
                     tr("चार्जर हटने पर बोलने वाला वॉइस संदेश सुनें", "Hear live unplug voice greeting"),
