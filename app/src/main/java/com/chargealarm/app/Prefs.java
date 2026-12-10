@@ -70,7 +70,6 @@ public class Prefs {
     // v19.0 Section-level Advanced Settings (100% Zero-RAM & wired)
     public static final String MONITOR_SHOW_MV = "monitor_show_mv";
     public static final String TEMP_UNIT_FAHRENHEIT = "temp_unit_fahrenheit";
-    public static final String LOCKSCREEN_WIDGET_ENABLED = "lockscreen_widget_enabled";
     public static final String PRE_TARGET_NOTIFY = "pre_target_notify";
     public static final String OVERCHARGE_STEP_PCT = "overcharge_step_pct";
     public static final String SLOW_CHARGER_MA_LIMIT = "slow_charger_ma_limit";
