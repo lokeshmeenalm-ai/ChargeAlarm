@@ -389,18 +389,61 @@ patch_file("app/src/main/java/com/chargealarm/app/Prefs.java", [
     )
 ])
 
-patch_file("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java", [
-    (
-        'Bitmap _chart = LockScreenChartRenderer.render(this, _bi.percent, _tempVal, _etaT, _etaF);',
-        'boolean _alarmOn = prefs.getBoolean(Prefs.MONITOR_ENABLED, true) || prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true);\n'
-        '                boolean _motionOn = prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false);\n'
-        '                boolean _theftOn = prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false);\n'
-        '                boolean _lockOnly = prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true);\n'
-        '                Bitmap _chart = LockScreenChartRenderer.render(this, _bi.percent, _tempVal, _etaT, _etaF,\n'
-        '                        _alarmOn, _tgt, _motionOn, _theftOn, _lockOnly);'
+bms_p = pathlib.Path("app/src/main/java/com/chargealarm/app/BatteryMonitorService.java")
+bms_txt = bms_p.read_text(encoding="utf-8")
+if "LockScreenChartRenderer.render(" in bms_txt:
+    bms_txt = bms_txt.replace(
+        "Bitmap _chart = LockScreenChartRenderer.render(this, _bi.percent, _tempVal, _etaT, _etaF);",
+        "boolean _alarmOn = prefs.getBoolean(Prefs.MONITOR_ENABLED, true) || prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true);\n"
+        "                boolean _motionOn = prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false);\n"
+        "                boolean _theftOn = prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false);\n"
+        "                boolean _lockOnly = prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true);\n"
+        "                Bitmap _chart = LockScreenChartRenderer.render(this, _bi.percent, _tempVal, _etaT, _etaF,\n"
+        "                        _alarmOn, _tgt, _motionOn, _theftOn, _lockOnly);",
+        1
     )
-])
-
+else:
+    m_mn = re.search(
+        r'return new NotificationCompat\.Builder\(this, CH_MONITOR\)(.*?)\.build\(\);',
+        bms_txt,
+        re.S
+    )
+    assert m_mn is not None, "CH_MONITOR NotificationCompat.Builder not found in BatteryMonitorService.java"
+    builder_chain = m_mn.group(1)
+    widget_block = (
+        "NotificationCompat.Builder _nb = new NotificationCompat.Builder(this, CH_MONITOR)"
+        + builder_chain
+        + "\n                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);\n"
+        + "        try {\n"
+        + "            if (b != null && b.charging && prefs != null && prefs.getBoolean(Prefs.LOCKSCREEN_WIDGET_ENABLED, true)) {\n"
+        + "                int _tgt = Prefs.effectiveTargetPercent(this);\n"
+        + "                float _tempVal = (float) b.temperatureC;\n"
+        + "                double _minPerPct = (b.currentNowMa >= 200) ? Math.max(0.4, Math.min(3.5, 2400.0 / b.currentNowMa)) : 1.2;\n"
+        + "                int _etaT = Math.max(0, (int) Math.round(Math.max(0, _tgt - b.percent) * _minPerPct));\n"
+        + "                int _etaF = Math.max(0, (int) Math.round(Math.max(0, 100 - b.percent) * _minPerPct));\n"
+        + "                LockScreenChartRenderer.recordPoint(_tempVal, _etaF);\n"
+        + "                boolean _alarmOn = prefs.getBoolean(Prefs.MONITOR_ENABLED, true) || prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true);\n"
+        + "                boolean _motionOn = prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false);\n"
+        + "                boolean _theftOn = prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false);\n"
+        + "                boolean _lockOnly = prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true);\n"
+        + "                Bitmap _chart = LockScreenChartRenderer.render(this, b.percent, _tempVal, _etaT, _etaF,\n"
+        + "                        _alarmOn, _tgt, _motionOn, _theftOn, _lockOnly);\n"
+        + "                if (_chart != null) {\n"
+        + "                    _nb.setStyle(new NotificationCompat.BigPictureStyle()\n"
+        + "                            .bigPicture(_chart)\n"
+        + "                            .setBigContentTitle(Prefs.isHindi(this)\n"
+        + "                                    ? (\"⚡ स्मार्ट चार्जिंग विजेट • \" + b.percent + \"%\")\n"
+        + "                                    : (\"⚡ Smart Charging Widget • \" + b.percent + \"%\"))\n"
+        + "                            .setSummaryText(Prefs.isHindi(this)\n"
+        + "                                    ? (\"तापमान, फुल ETA व सुरक्षा स्थिति ग्राफ\")\n"
+        + "                                    : (\"Temp, Full ETA & Protection Status Graph\")));\n"
+        + "                }\n"
+        + "            }\n"
+        + "        } catch (Throwable ignored) {}\n"
+        + "        return _nb.build();"
+    )
+    bms_txt = bms_txt[:m_mn.start()] + widget_block + bms_txt[m_mn.end():]
+bms_p.write_text(bms_txt, encoding="utf-8")
 ensure_import("app/src/main/java/com/chargealarm/app/MainActivity.java", "import androidx.biometric.BiometricManager;")
 ensure_import("app/src/main/java/com/chargealarm/app/MainActivity.java", "import androidx.biometric.BiometricPrompt;")
 ensure_import("app/src/main/java/com/chargealarm/app/MainActivity.java", "import androidx.core.content.ContextCompat;")
