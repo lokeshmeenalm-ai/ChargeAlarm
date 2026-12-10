@@ -100,7 +100,7 @@ public class MainActivity extends AppCompatActivity {
     private int currentTabId = R.id.nav_monitor;
     private TextView customAlertModeLabel, motionSensLabel;
     private TextView activeDashSafety, activeDashAlarms, activeDashVoice;
-    private TextView profileSummaryLabel;
+    private TextView profileSummaryLabel, profileNameHeading;
     private ImageView profileAvatarView, monitorAvatarView, topProfileAvatar;
     private MaterialButton settingsTopBtn;
     private BottomNavigationView bottomNavView;
@@ -267,7 +267,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(16), dp(8), dp(16), dp(4));
+        topBar.setPadding(dp(16), dp(6), dp(16), dp(2));
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -290,37 +290,9 @@ public class MainActivity extends AppCompatActivity {
         titleCol.addView(appSub);
         topBar.addView(titleCol);
 
-        statusPill = new TextView(this);
-        statusPill.setTextSize(10f);
-        statusPill.setTypeface(Typeface.DEFAULT_BOLD);
-        statusPill.setGravity(Gravity.CENTER);
-        statusPill.setPadding(dp(6), dp(3), dp(6), dp(3));
-        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        spLp.rightMargin = dp(6);
-        topBar.addView(statusPill, spLp);
+        statusPill = null;
 
-        MaterialButton testTopBtn = new MaterialButton(this);
-        testTopBtn.setText(tr("टेस्ट", "Test"));
-        testTopBtn.setTextSize(12);
-        testTopBtn.setBackgroundTintList(ColorStateList.valueOf(primaryContainer));
-        testTopBtn.setTextColor(onPrimaryContainer);
-        testTopBtn.setCornerRadius(dp(20));
-        testTopBtn.setMinWidth(0);
-        testTopBtn.setMinimumWidth(0);
-        testTopBtn.setPadding(dp(14), dp(4), dp(14), dp(4));
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(36));
-        tlp.leftMargin = dp(8);
-        testTopBtn.setOnClickListener(v -> {
-            Intent a = new Intent(this, AlarmActivity.class);
-            a.putExtra("percent", BatteryInfo.read(this).percent);
-            a.putExtra("type", "test");
-            startActivity(a);
-        });
-        topBar.addView(testTopBtn, tlp);
-
-        topProfileAvatar = createCircularAvatarView(dp(36));
+        topProfileAvatar = createCircularAvatarView(dp(38));
         topProfileAvatar.setContentDescription(tr("प्रोफ़ाइल और सभी सेटिंग्स", "Profile & All Settings"));
         topProfileAvatar.setOnClickListener(v -> {
             if (currentTabId == R.id.nav_settings) {
@@ -329,7 +301,7 @@ public class MainActivity extends AppCompatActivity {
                 openSettingsTab();
             }
         });
-        LinearLayout.LayoutParams tpaLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        LinearLayout.LayoutParams tpaLp = new LinearLayout.LayoutParams(dp(38), dp(38));
         tpaLp.leftMargin = dp(8);
         topBar.addView(topProfileAvatar, tpaLp);
         shell.addView(topBar);
@@ -440,30 +412,20 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout col = new LinearLayout(this);
         col.setClipToPadding(false);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(12), dp(2), dp(12), dp(6));
+        col.setPadding(dp(12), dp(0), dp(12), dp(6));
         col.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        // Compact Fast Charging Side Indicator (positioned inside gaugeWrap corner)
-        speedBanner = new TextView(this);
-        speedBanner.setTextSize(10f);
-        speedBanner.setTypeface(Typeface.DEFAULT_BOLD);
-        speedBanner.setGravity(Gravity.CENTER);
-        speedBanner.setPadding(dp(8), dp(3), dp(8), dp(3));
-        speedBanner.setVisibility(View.GONE);
-
-        FrameLayout gaugeWrap = new FrameLayout(this);
-        gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, DeviceCompat.isLowSpecDevice(this) ? dp(152) : dp(172)));
+        LinearLayout heroCard = addCard(col, dp(12), dp(8), dp(6));
+        heroCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout gaugeWrap = new LinearLayout(this);
+        gaugeWrap.setGravity(Gravity.CENTER);
+        int gSize = DeviceCompat.isLowSpecDevice(this) ? dp(146) : dp(164);
+        gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, gSize));
         gaugeView = new BatteryGaugeView(this);
         gaugeView.setThemeColors(isDark, accentPrimary, textPrimary, textSub, bgTile);
-        gaugeWrap.addView(gaugeView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        FrameLayout.LayoutParams sbCorner = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-        sbCorner.topMargin = dp(2);
-        sbCorner.rightMargin = dp(2);
-        speedBanner.setZ(dp(4));
-        gaugeWrap.addView(speedBanner, sbCorner);
-        col.addView(gaugeWrap);
+        gaugeWrap.addView(gaugeView, new LinearLayout.LayoutParams(gSize, gSize));
+        heroCard.addView(gaugeWrap);
 
         // Dual ETA Row (Target % ETA + 100% Full Charge ETA)
         LinearLayout dashCard = addCard(col, dp(10), dp(6), dp(5));
@@ -588,44 +550,20 @@ public class MainActivity extends AppCompatActivity {
         sv.addView(col);
 
 
-        LinearLayout alarmPresetBar = new LinearLayout(this);
-        alarmPresetBar.setOrientation(LinearLayout.HORIZONTAL);
-        alarmPresetBar.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams apbLp = new LinearLayout.LayoutParams(
+        LinearLayout alarmHeaderRow = new LinearLayout(this);
+        alarmHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
+        alarmHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams ahrLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        apbLp.bottomMargin = dp(8);
-
-        alarmPresetBar.addView(makeQuickChip(tr("☀️ दिन 85%", "☀️ Day 85%"), v -> {
-            prefs.edit()
-                    .putInt(Prefs.TARGET_PERCENT, 85)
-                    .putInt(Prefs.ALARM_VOLUME, 100)
-                    .putBoolean(Prefs.MONITOR_ENABLED, true)
-                    .apply();
-            Toast.makeText(this, tr("दिन मोड लागू (टारगेट 85%, फुल वॉल्यूम)", "Day preset applied (Target 85%, Full Vol)"), Toast.LENGTH_SHORT).show();
-            recreate();
-        }));
-        alarmPresetBar.addView(makeQuickChip(tr("🌙 रात 80%", "🌙 Night 80%"), v -> {
-            prefs.edit()
-                    .putInt(Prefs.TARGET_PERCENT, 80)
-                    .putBoolean(Prefs.QUIET_AUTO_SYNC_DND, true)
-                    .putInt(Prefs.DND_MAX_VOLUME, 20)
-                    .apply();
-            Toast.makeText(this, tr("रात सुरक्षित मोड लागू (80% • DND मैक्स 20%)", "Night Safe preset applied (80% • DND Max 20%)"), Toast.LENGTH_SHORT).show();
-            recreate();
-        }));
-        alarmPresetBar.addView(makeQuickChip(tr("🔋 फुल 100%", "🔋 Full 100%"), v -> {
-            prefs.edit()
-                    .putInt(Prefs.TARGET_PERCENT, 100)
-                    .putBoolean(Prefs.FULL_CHARGE_ALARM, true)
-                    .apply();
-            Toast.makeText(this, tr("फुल 100% मोड लागू", "Full 100% preset applied"), Toast.LENGTH_SHORT).show();
-            recreate();
-        }));
-        alarmPresetBar.addView(makeExpandToggleChip(col));
-        android.widget.HorizontalScrollView apHsv = new android.widget.HorizontalScrollView(this);
-        apHsv.setHorizontalScrollBarEnabled(false);
-        apHsv.addView(alarmPresetBar);
-        col.addView(apHsv, apbLp);
+        ahrLp.bottomMargin = dp(6);
+        TextView alarmSecTitle = new TextView(this);
+        alarmSecTitle.setText(tr("अलार्म नियंत्रण", "Alarm Controls"));
+        alarmSecTitle.setTextSize(12.5f);
+        alarmSecTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        alarmSecTitle.setTextColor(textSub);
+        alarmHeaderRow.addView(alarmSecTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        alarmHeaderRow.addView(makeExpandToggleChip(col));
+        col.addView(alarmHeaderRow, ahrLp);
         LinearLayout rulesCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(rulesCard, tr("चार्जिंग अलार्म कंट्रोल", "Charging Alarm Controls"),
                 tr("हर फीचर के लिए अलग Material 3 ऑन/ऑफ स्विच", "Dedicated Material 3 toggle for every alert"));
@@ -767,6 +705,18 @@ public class MainActivity extends AppCompatActivity {
         sqHsv.setHorizontalScrollBarEnabled(false);
         sqHsv.addView(safetyQuickBar);
         col.addView(sqHsv, sqbLp);
+
+        speedBanner = new TextView(this);
+        speedBanner.setTextSize(12f);
+        speedBanner.setTypeface(Typeface.DEFAULT_BOLD);
+        speedBanner.setGravity(Gravity.CENTER);
+        speedBanner.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sblp.bottomMargin = dp(8);
+        speedBanner.setLayoutParams(sblp);
+        speedBanner.setVisibility(View.GONE);
+        col.addView(speedBanner);
         LinearLayout autoCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(autoCard, (prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false) ? tr("ज़ीरो-रैम और ऑटो कंट्रोल", "Zero-RAM & Auto Controls") : tr("ऑटो चार्जिंग कंट्रोल", "Auto Charging Controls")),
                 tr("चार्जर लगते ही चालू, हटते ही बंद — 0 बैकग्राउंड RAM", "Starts on plug-in, shuts down on unplug"));
@@ -1186,19 +1136,41 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout profHeaderRow = new LinearLayout(this);
         profHeaderRow.setOrientation(LinearLayout.HORIZONTAL);
         profHeaderRow.setGravity(Gravity.CENTER_VERTICAL);
-        profHeaderRow.setPadding(0, dp(2), 0, dp(10));
+        profHeaderRow.setPadding(dp(14), dp(14), dp(14), dp(14));
+        GradientDrawable bannerBg = new GradientDrawable();
+        bannerBg.setCornerRadius(dp(18));
+        bannerBg.setColor(bgTile);
+        bannerBg.setStroke(dp(1), strokeClr);
+        profHeaderRow.setBackground(bannerBg);
+        LinearLayout.LayoutParams phrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        phrLp.topMargin = dp(4);
+        phrLp.bottomMargin = dp(10);
 
-        profileAvatarView = createCircularAvatarView(dp(56));
+        profileAvatarView = createCircularAvatarView(dp(64));
         profileAvatarView.setOnClickListener(v -> pickProfilePhoto());
-        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(dp(56), dp(56));
-        avLp.rightMargin = dp(12);
+        LinearLayout.LayoutParams avLp = new LinearLayout.LayoutParams(dp(64), dp(64));
+        avLp.rightMargin = dp(14);
         profHeaderRow.addView(profileAvatarView, avLp);
 
+        LinearLayout nameCol = new LinearLayout(this);
+        nameCol.setOrientation(LinearLayout.VERTICAL);
+
+        profileNameHeading = new TextView(this);
+        profileNameHeading.setTextSize(20f);
+        profileNameHeading.setTypeface(Typeface.DEFAULT_BOLD);
+        profileNameHeading.setTextColor(textPrimary);
+        profileNameHeading.setOnClickListener(v -> showUserNameDialog());
+        nameCol.addView(profileNameHeading);
+
         profileSummaryLabel = new TextView(this);
-        profileSummaryLabel.setTextSize(13f);
+        profileSummaryLabel.setTextSize(12.5f);
         profileSummaryLabel.setTextColor(accentPrimary);
-        profHeaderRow.addView(profileSummaryLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        profileCard.addView(profHeaderRow);
+        profileSummaryLabel.setPadding(0, dp(3), 0, 0);
+        nameCol.addView(profileSummaryLabel);
+
+        profHeaderRow.addView(nameCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        profileCard.addView(profHeaderRow, phrLp);
 
         LinearLayout photoBtns = new LinearLayout(this);
         photoBtns.setOrientation(LinearLayout.HORIZONTAL);
@@ -1255,6 +1227,15 @@ public class MainActivity extends AppCompatActivity {
         MaterialButton notifPrefBtn = makePillOutlinedButton(tr("🔔 नोटिफिकेशन व अलर्ट प्रेफरेंस (टोन / वाइब्रेशन)", "🔔 Notification & Alert Preferences (Tone / Vibration)"));
         notifPrefBtn.setOnClickListener(v -> showNotificationPreferencesDialog());
         profileCard.addView(notifPrefBtn);
+
+        MaterialButton testAlarmProfileBtn = makePillOutlinedButton(tr("🔊 अलार्म टेस्ट करें (टेस्ट बटन)", "🔊 Test Alarm Sound & Screen"));
+        testAlarmProfileBtn.setOnClickListener(v -> {
+            Intent a = new Intent(this, AlarmActivity.class);
+            a.putExtra("percent", BatteryInfo.read(this).percent);
+            a.putExtra("type", "test");
+            startActivity(a);
+        });
+        profileCard.addView(testAlarmProfileBtn);
 
         addSwitchRow(profileCard,
                 tr("🔐 ऐप लॉक व बायोमेट्रिक सुरक्षा", "🔐 App Lock & Biometric Security"),
@@ -2471,14 +2452,19 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updateProfileSummaryLabel() {
+        String rawName = prefs.getString(Prefs.USER_NAME, "").trim();
+        if (profileNameHeading != null) {
+            profileNameHeading.setText(rawName.isEmpty()
+                    ? tr("अपना नाम जोड़ें", "Add Your Name")
+                    : rawName);
+        }
         if (profileSummaryLabel == null) return;
         String g = Prefs.formatUserGreeting(this);
         boolean pv = prefs.getBoolean(Prefs.PROFILE_PERSONAL_VOICE, true);
         if (!pv) {
             profileSummaryLabel.setText(tr("व्यक्तिगत वॉइस अलर्ट बंद है", "Personal voice alerts are turned off"));
         } else if (g.isEmpty()) {
-            profileSummaryLabel.setText(tr("नाम सेट नहीं है — व्यक्तिगत वॉइस अलर्ट के लिए नाम जोड़ें",
-                    "No name set — add your name for personalized voice alerts"));
+            profileSummaryLabel.setText(tr("नाम जोड़ने के लिए ऊपर टैप करें", "Tap above to set your name"));
         } else {
             profileSummaryLabel.setText(tr("सक्रिय संबोधन: " + g, "Active greeting: " + g));
         }
@@ -3010,11 +2996,13 @@ public class MainActivity extends AppCompatActivity {
         pillBg.setCornerRadius(dp(20));
         pillBg.setColor(active ? 0x2610B981 : bgTile);
         pillBg.setStroke(dp(1), active ? ACCENT_GREEN : strokeClr);
+        if (statusPill != null) {
         statusPill.setBackground(pillBg);
         boolean devModePill = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
         if (devModePill) {
             statusPill.setText(active ? "⚡" : "0R");
             statusPill.setTextColor(active ? ACCENT_GREEN : textSub);
+        }
         } else {
             statusPill.setText(active ? "⚡" : "●");
             statusPill.setTextColor(active ? ACCENT_GREEN : textSub);
