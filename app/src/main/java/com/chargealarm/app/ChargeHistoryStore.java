@@ -21,6 +21,7 @@ public class ChargeHistoryStore {
 
     public void addSession(long start, long end, int startPct, int endPct, int peakTempC, String plug) {
         if (end <= start) return;
+        if (prefs.getBoolean("ignore_tiny_sessions", true) && (endPct - startPct) < 2) return;
         try {
             JSONArray arr = new JSONArray(prefs.getString("sessions", "[]"));
             JSONObject o = new JSONObject();

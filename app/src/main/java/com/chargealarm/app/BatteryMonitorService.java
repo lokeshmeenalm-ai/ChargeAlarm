@@ -73,6 +73,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private boolean sessionSaved = false;
     private long sessionStart;
     private long lastRepeatTime = 0;
+    private int repeatCountFired = 0;
     private int sessionStartPct;
     private int peakTempC;
     private String sessionPlug = "AC";
@@ -441,11 +442,13 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         }
 
         // Repeat Reminder if charger is still plugged in after target/full
-        if (prefs.getBoolean(Prefs.REPEAT_REMINDER_ENABLED, true) && (targetFired || fullFired)) {
+        int maxReps = Math.max(1, Math.min(10, prefs.getInt(Prefs.MAX_REPEAT_COUNT, 5)));
+        if (prefs.getBoolean(Prefs.REPEAT_REMINDER_ENABLED, true) && (targetFired || fullFired) && repeatCountFired < maxReps) {
             long intervalMs = Math.max(1, prefs.getInt(Prefs.REPEAT_INTERVAL_MIN, 3)) * 60000L;
             long now = System.currentTimeMillis();
             if (lastRepeatTime > 0 && (now - lastRepeatTime) >= intervalMs) {
                 lastRepeatTime = now;
+                repeatCountFired++;
                 if (!Prefs.isQuietNow(this)) {
                     VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.repeatReminderText(this, b.percent));
                 }

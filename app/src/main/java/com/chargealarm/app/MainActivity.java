@@ -114,6 +114,8 @@ public class MainActivity extends AppCompatActivity {
     private TextView histSegChargingBtn, histSegAlertsBtn, alertsCountLabel;
     private int activeHistorySubTab = 0;
     private Runnable activeSubPageCloseAction = null;
+    private LinearLayout monitorMainCol, testCenterOverlay;
+    private TextView targetLockBtn;
     private final ActivityResultLauncher<String> profilePhotoPicker =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
                 if (uri != null) saveProfilePhotoFromUri(uri);
@@ -465,7 +467,9 @@ public class MainActivity extends AppCompatActivity {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
         sv.setVerticalScrollBarEnabled(false);
+        FrameLayout monRoot = new FrameLayout(this);
         LinearLayout col = new LinearLayout(this);
+        monitorMainCol = col;
         col.setClipToPadding(false);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(12), dp(0), dp(12), dp(4));
@@ -549,6 +553,9 @@ public class MainActivity extends AppCompatActivity {
         addSwitchRow(monAdv, tr("तापमान °F (फ़ारेनहाइट) में", "Temperature in °F"),
                 tr("सेल्सियस (°C) की बजाय फ़ारेनहाइट (°F) में तापमान दिखाएँ", "Show battery temperature in Fahrenheit"),
                 Prefs.TEMP_UNIT_FAHRENHEIT, this::refreshStats);
+        addSwitchRow(monAdv, tr("चार्जिंग पावर (W) दशमलव में", "Exact Charging Wattage (0.1W)"),
+                tr("पावर को 18W की बजाय सटीक 18.4 W में दिखाएँ", "Show precise decimal wattage during charging"),
+                Prefs.SHOW_EXACT_WATTS, this::refreshStats);
         addSwitchRow(monAdv, tr("लॉक स्क्रीन स्मार्ट विजेट", "Lock Screen Smart Widget"),
                 tr("चार्जिंग के दौरान लॉक स्क्रीन पर लाइव ग्राफ़ व स्टेटस दिखाएँ", "Show live charging graph & status on Lock Screen"),
                 Prefs.LOCKSCREEN_WIDGET_ENABLED, null);
@@ -566,9 +573,16 @@ public class MainActivity extends AppCompatActivity {
         targetLabel.setTextColor(accentPrimary);
         topTarget.addView(targetLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
+        targetLockBtn = new TextView(this);
+        targetLockBtn.setTextSize(11f);
+        targetLockBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        targetLockBtn.setPadding(dp(10), dp(4), dp(10), dp(4));
+        topTarget.addView(targetLockBtn);
+
         targetCard.addView(topTarget);
 
         targetSlider = createSlider(10, 100, 1, curTarget, val -> {
+            if (prefs.getBoolean(Prefs.TARGET_SLIDER_LOCKED, false)) return;
             prefs.edit().putInt(Prefs.TARGET_PERCENT, val).apply();
             targetLabel.setText(tr("टारगेट: ", "Target: ") + val + "%");
             refreshStats();
@@ -603,8 +617,76 @@ public class MainActivity extends AppCompatActivity {
                 tr("टारगेट से 5% पहले शांत सूचना दें कि बैटरी तैयार होने वाली है", "Send a gentle heads-up 5% before target"),
                 Prefs.PRE_TARGET_NOTIFY, null);
 
+        Runnable applyTargetLockUi = () -> {
+            boolean locked = prefs.getBoolean(Prefs.TARGET_SLIDER_LOCKED, false);
+            targetSlider.setEnabled(!locked);
+            targetSlider.setAlpha(locked ? 0.45f : 1.0f);
+            minus1.setEnabled(!locked);
+            plus1.setEnabled(!locked);
+            minus1.setAlpha(locked ? 0.45f : 1.0f);
+            plus1.setAlpha(locked ? 0.45f : 1.0f);
+            targetLockBtn.setText(locked ? tr("🔒 लॉक है", "🔒 Locked") : tr("🔓 अनलॉक", "🔓 Unlock"));
+            targetLockBtn.setTextColor(locked ? accentPrimary : textSub);
+            GradientDrawable lbg = new GradientDrawable();
+            lbg.setCornerRadius(dp(14));
+            lbg.setColor(locked ? primaryContainer : bgTile);
+            lbg.setStroke(dp(1), locked ? accentPrimary : strokeClr);
+            targetLockBtn.setBackground(lbg);
+        };
+        applyTargetLockUi.run();
+        targetLockBtn.setOnClickListener(v -> {
+            boolean nextLocked = !prefs.getBoolean(Prefs.TARGET_SLIDER_LOCKED, false);
+            prefs.edit().putBoolean(Prefs.TARGET_SLIDER_LOCKED, nextLocked).apply();
+            applyTargetLockUi.run();
+            Toast.makeText(this,
+                    nextLocked ? tr("🔒 टारगेट स्लाइडर लॉक किया गया", "🔒 Target slider locked")
+                               : tr("🔓 स्लाइडर अनलॉक हुआ — टारगेट सेट करके दोबारा लॉक करें", "🔓 Slider unlocked — set target then lock again"),
+                    Toast.LENGTH_SHORT).show();
+        });
+
+        // Dedicated Home Screen 'टेस्ट करें / Test' Button
+        LinearLayout testHomeBtn = new LinearLayout(this);
+        testHomeBtn.setOrientation(LinearLayout.HORIZONTAL);
+        testHomeBtn.setGravity(Gravity.CENTER);
+        testHomeBtn.setPadding(dp(16), dp(10), dp(16), dp(10));
+        GradientDrawable thBg = new GradientDrawable();
+        thBg.setColor(primaryContainer);
+        thBg.setCornerRadius(dp(20));
+        thBg.setStroke(dp(1), accentPrimary);
+        testHomeBtn.setBackground(thBg);
+        LinearLayout.LayoutParams thLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        thLp.topMargin = dp(6);
+        thLp.bottomMargin = dp(2);
+
+        ImageView testIcon = new ImageView(this);
+        testIcon.setImageResource(R.drawable.ic_sec_test);
+        testIcon.setColorFilter(accentPrimary);
+        LinearLayout.LayoutParams tiLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        tiLp.rightMargin = dp(8);
+        testHomeBtn.addView(testIcon, tiLp);
+
+        TextView testHomeTxt = new TextView(this);
+        testHomeTxt.setText(tr("टेस्ट करें", "Test"));
+        testHomeTxt.setTextSize(13.5f);
+        testHomeTxt.setTypeface(Typeface.DEFAULT_BOLD);
+        testHomeTxt.setTextColor(accentPrimary);
+        testHomeBtn.addView(testHomeTxt);
+
+        testHomeBtn.setOnClickListener(v -> openDynamicTestCenter());
+        col.addView(testHomeBtn, thLp);
+
+        testCenterOverlay = new LinearLayout(this);
+        testCenterOverlay.setOrientation(LinearLayout.VERTICAL);
+        testCenterOverlay.setPadding(dp(14), dp(6), dp(14), dp(24));
+        testCenterOverlay.setVisibility(View.GONE);
+
+        monRoot.addView(col, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        monRoot.addView(testCenterOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         updateProfileAvatarViews();
-        sv.addView(col);
+        sv.addView(monRoot);
         return sv;
     }
 
@@ -687,6 +769,8 @@ public class MainActivity extends AppCompatActivity {
                 Prefs.OVERCHARGE_STEP_PCT, 2, 15, 1, 5);
         addIntStepSliderRow(rulesAdv, tr("स्लो चार्जर सीमा (mA)", "Slow Charger Threshold (mA)"),
                 Prefs.SLOW_CHARGER_MA_LIMIT, 200, 900, 50, 450, " mA");
+        addIntStepSliderRow(rulesAdv, tr("रिपीट रिमाइंडर अधिकतम सीमा", "Max Repeat Reminder Count"),
+                Prefs.MAX_REPEAT_COUNT, 1, 10, 1, 5, "x");
         addIntStepSliderRow(rulesAdv, tr("कूल-डाउन ड्रॉप (°C)", "Cool-Down Drop (°C)"),
                 Prefs.COOLDOWN_DROP_C, 2, 8, 1, 4, "°C");
         addSwitchRow(rulesCard,
@@ -712,6 +796,8 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout smartAdv = addAdvancedDrawer(smartCard);
         addRangePercentSliderRow(smartAdv, tr("स्मार्ट नाइट लिमिट टारगेट", "Smart Night Limit Target"),
                 Prefs.NIGHT_LIMIT_PERCENT, 70, 95, 5, 80);
+        addIntStepSliderRow(smartAdv, tr("अलार्म स्मूथ फेड-इन अवधि", "Smooth Alarm Fade-In Duration"),
+                Prefs.GENTLE_FADE_IN_SEC, 0, 15, 1, 3, "s");
         addSwitchRow(smartAdv, tr("अलार्म पर लॉक स्क्रीन तुरंत जगाएँ", "Instant Wake Lock Screen on Alarm"),
                 tr("स्क्रीन बंद रहने पर भी फुल-स्क्रीन अलार्म डिस्प्ले ऑन करें", "Turn screen on immediately for lock-screen alarms"),
                 Prefs.ALARM_WAKE_SCREEN, null);
@@ -726,6 +812,9 @@ public class MainActivity extends AppCompatActivity {
 
         // Custom % Alerts Card
         LinearLayout lowAdv = addAdvancedDrawer(lowCard);
+        addSwitchRow(lowAdv, tr("चार्जर जुड़ते ही लो-बैटरी अलर्ट साफ़ करें", "Auto-Clear Low Alert on Plug-In"),
+                tr("चार्जर लगते ही लो-बैटरी चेतावनी अपने-आप हट जाए", "Clear low-battery alert immediately on charging"),
+                Prefs.AUTO_CLEAR_LOW_ON_PLUG, null);
         addSwitchRow(lowAdv, tr("केवल वॉइस लो-बैटरी अलर्ट", "Voice-Only Low Battery Alert"),
                 tr("फुल-स्क्रीन अलार्म की बजाय केवल स्पष्ट वॉइस रिमाइंडर बोलें", "Speak a clean voice alert instead of full-screen alarm"),
                 Prefs.LOW_BATT_VOICE_ONLY, null);
@@ -874,6 +963,9 @@ public class MainActivity extends AppCompatActivity {
         battOptBtn.setOnClickListener(v -> openBatterySettings());
         autoCard.addView(battOptBtn);
         LinearLayout autoAdv = addAdvancedDrawer(autoCard);
+        addSwitchRow(autoAdv, tr("USB पोर्ट धीमी चार्जिंग सूचना", "USB Port Slow Charging Notice"),
+                tr("कंप्यूटर/USB पोर्ट से चार्ज होने पर तुरंत सूचना दें", "Notify when connected to a slow USB port"),
+                Prefs.USB_SLOW_NOTICE, null);
         addIntStepSliderRow(autoAdv, tr("अनप्लग शटडाउन डिले (0 RAM)", "Unplug Shutdown Delay (0 RAM)"),
                 Prefs.UNPLUG_STOP_DELAY_SEC, 0, 10, 1, 0, "s");
 
@@ -938,6 +1030,9 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout safeAdv = addAdvancedDrawer(safeCard);
         addIntStepSliderRow(safeAdv, tr("गलत PIN लॉग थ्रेशोल्ड", "Wrong PIN Alert Threshold"),
                 Prefs.WRONG_PIN_ALERT_COUNT, 1, 5, 1, 2, "x");
+        addSwitchRow(safeAdv, tr("दोबारा प्लग-इन पर थेफ्ट ग्रेस रद्द", "Cancel Theft Grace on Re-Plug"),
+                tr("गलती से केबल ढीली होकर दोबारा जुड़ जाए तो ग्रेस टाइमर रुक जाए", "Auto-cancel theft grace timer if cable reconnects"),
+                Prefs.CANCEL_THEFT_ON_REPLUG, null);
         addSwitchRow(safeAdv, tr("ओवरहीट पर अधिकतम वॉल्यूम बूस्ट", "Thermal Critical Max-Volume Boost"),
                 tr("बैटरी ज़्यादा गर्म होने पर DND में भी तेज़ अलार्म बजाएँ", "Override DND cap if battery hits overheat limit"),
                 Prefs.THERMAL_FORCE_MAX_VOL, null);
@@ -1246,6 +1341,12 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout histAdv = addAdvancedDrawer(histCard);
         addIntStepSliderRow(histAdv, tr("अधिकतम सेशन रिकॉर्ड सीमा", "Max Stored Charging Sessions"),
                 Prefs.HISTORY_MAX_SESSIONS, 20, 100, 10, 50, "");
+        addSwitchRow(histAdv, tr("अधूरे (<2% गेन) सेशन अनदेखा करें", "Ignore Tiny (<2% Gain) Sessions"),
+                tr("1%–2% के छोटे प्लग-इन से हिस्ट्री साफ़ रखें", "Keep history clean by skipping tiny plug-ins"),
+                Prefs.IGNORE_TINY_SESSIONS, () -> {
+                    boolean v = prefs.getBoolean(Prefs.IGNORE_TINY_SESSIONS, true);
+                    getSharedPreferences("charge_history", Context.MODE_PRIVATE).edit().putBoolean("ignore_tiny_sessions", v).apply();
+                });
         addIntStepSliderRow(histAdv, tr("न्यूनतम सेशन अवधि फ़िल्टर", "Min Session Duration Filter"),
                 Prefs.MIN_SESSION_MINUTES, 1, 10, 1, 1, "m");
         renderHistory();
@@ -1383,14 +1484,7 @@ public class MainActivity extends AppCompatActivity {
         notifPrefBtn.setOnClickListener(v -> showNotificationPreferencesDialog());
         profileCard.addView(notifPrefBtn);
 
-        MaterialButton testAlarmProfileBtn = makePillOutlinedButton(tr("🔊 अलार्म टेस्ट करें (टेस्ट बटन)", "🔊 Test Alarm Sound & Screen"));
-        testAlarmProfileBtn.setOnClickListener(v -> {
-            Intent a = new Intent(this, AlarmActivity.class);
-            a.putExtra("percent", BatteryInfo.read(this).percent);
-            a.putExtra("type", "test");
-            startActivity(a);
-        });
-        profileCard.addView(testAlarmProfileBtn);
+
 
         addSwitchRow(profileCard,
                 tr("🔐 ऐप लॉक व बायोमेट्रिक सुरक्षा", "🔐 App Lock & Biometric Security"),
@@ -1675,6 +1769,9 @@ public class MainActivity extends AppCompatActivity {
         addSwitchRow(ttsAdv, tr("ऑडियो डकिंग (अन्य आवाज़ धीमी करें)", "Audio Ducking While Speaking"),
                 tr("वॉइस अलर्ट बोलते समय म्यूज़िक/वीडियो की आवाज़ हल्की करें", "Lower music/video volume during voice alerts"),
                 Prefs.TTS_AUDIO_DUCKING, null);
+        addSwitchRow(ttsAdv, tr("वॉइस अलर्ट में तापमान भी बोलें", "Speak Battery Temperature in Alerts"),
+                tr("चार्ज अलर्ट बोलते समय बैटरी का वर्तमान तापमान भी बताए", "Include current battery temperature in voice alerts"),
+                Prefs.TTS_SPEAK_TEMP, null);
         addSwitchRow(ttsAdv, tr("अलार्म ऑडियो स्ट्रीम उपयोग करें", "Use Alarm Audio Stream for TTS"),
                 tr("साइलेंट मोड में भी वॉइस अलर्ट स्पष्ट सुनाई दे", "Speak voice alerts via Alarm stream"),
                 Prefs.TTS_USE_ALARM_STREAM, null);
@@ -1970,18 +2067,63 @@ public class MainActivity extends AppCompatActivity {
         return inner;
     }
 
+    private int pickSectionVectorIcon(String title) {
+        String s = title != null ? title : "";
+        if (s.contains("अलार्म कंट्रोल") || s.contains("Charging Alarm")) return R.drawable.ic_sec_alarm;
+        if (s.contains("स्मार्ट अलार्म") || s.contains("Smart Alarm")) return R.drawable.ic_sec_smart;
+        if (s.contains("लो बैटरी") || s.contains("Low Battery")) return R.drawable.ic_sec_low_batt;
+        if (s.contains("कस्टम प्रतिशत") || s.contains("Custom %")) return R.drawable.ic_sec_percent;
+        if (s.contains("वॉयस") || s.contains("Voice") || s.contains("TTS")) return R.drawable.ic_sec_voice;
+        if (s.contains("ऑटो") || s.contains("ज़ीरो-रैम") || s.contains("Auto")) return R.drawable.ic_sec_auto;
+        if (s.contains("शेड्यूलर") || s.contains("Scheduler")) return R.drawable.ic_sec_schedule;
+        if (s.contains("सुरक्षा") || s.contains("डिटेक्शन") || s.contains("Security") || s.contains("Detection")) return R.drawable.ic_sec_shield;
+        if (s.contains("सेल्फी") || s.contains("इंट्रूडर") || s.contains("Intruder")) return R.drawable.ic_sec_camera;
+        if (s.contains("डायग्नोस्टिक्स") || s.contains("Diagnostics")) return R.drawable.ic_sec_diagnostics;
+        if (s.contains("चार्ट") || s.contains("Chart")) return R.drawable.ic_sec_chart;
+        if (s.contains("आइडल") || s.contains("Idle")) return R.drawable.ic_sec_idle;
+        if (s.contains("मासिक") || s.contains("Monthly")) return R.drawable.ic_sec_calendar;
+        if (s.contains("सुझाव") || s.contains("Suggestions")) return R.drawable.ic_sec_smart;
+        if (s.contains("सेशन") || s.contains("Session")) return R.drawable.ic_sec_history;
+        if (s.contains("प्रोफ़ाइल") || s.contains("Profile")) return R.drawable.ic_sec_profile;
+        if (s.contains("क्लाउड") || s.contains("Cloud")) return R.drawable.ic_sec_cloud;
+        if (s.contains("ट्यूटोरियल") || s.contains("गाइड") || s.contains("Guided")) return R.drawable.ic_sec_guide;
+        if (s.contains("थीम") || s.contains("Material You") || s.contains("Theme")) return R.drawable.ic_sec_theme;
+        return R.drawable.ic_sec_tune;
+    }
+
+    private String stripLeadingEmoji(String s) {
+        if (s == null) return "";
+        return s.replaceAll("^[\\p{So}\\p{Cs}\\uFE0F\\u200D\\s]+", "").trim();
+    }
+
     private void addCardHeader(LinearLayout card, String title, String sub) {
         LinearLayout headerRow = new LinearLayout(this);
         headerRow.setTag("CARD_HEADER");
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(0, dp(1), 0, dp(1));
+        headerRow.setPadding(0, dp(2), 0, dp(2));
+
+        FrameLayout iconBadge = new FrameLayout(this);
+        GradientDrawable ibg = new GradientDrawable();
+        ibg.setShape(GradientDrawable.OVAL);
+        ibg.setColor(primaryContainer);
+        iconBadge.setBackground(ibg);
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(pickSectionVectorIcon(title));
+        iv.setColorFilter(accentPrimary);
+        FrameLayout.LayoutParams ivLp = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER);
+        iconBadge.addView(iv, ivLp);
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        badgeLp.rightMargin = dp(12);
+        headerRow.addView(iconBadge, badgeLp);
 
         LinearLayout textCol = new LinearLayout(this);
+        textCol.setTag("CARD_TEXT_COL");
         textCol.setOrientation(LinearLayout.VERTICAL);
 
         TextView t = new TextView(this);
-        t.setText(title);
+        String cleanTitle = stripLeadingEmoji(title);
+        t.setText(cleanTitle.isEmpty() ? title : cleanTitle);
         t.setTextSize(13.5f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(textPrimary);
@@ -2808,6 +2950,196 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
+    private void openDynamicTestCenter() {
+        if (monitorMainCol == null || testCenterOverlay == null) return;
+        testCenterOverlay.removeAllViews();
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        trLp.bottomMargin = dp(12);
+
+        Runnable closeTestCenter = () -> {
+            testCenterOverlay.setVisibility(View.GONE);
+            monitorMainCol.setVisibility(View.VISIBLE);
+            activeSubPageCloseAction = null;
+            scrollParentToTop(monitorMainCol);
+            int animMs = DeviceCompat.tabAnimDurationMs(this);
+            if (animMs > 0) {
+                monitorMainCol.setAlpha(0f);
+                monitorMainCol.setTranslationX(-dp(18));
+                monitorMainCol.animate().alpha(1f).translationX(0f).setDuration(animMs)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            } else {
+                monitorMainCol.setAlpha(1f);
+                monitorMainCol.setTranslationX(0f);
+            }
+        };
+
+        TextView backBtn = makeQuickChip(tr("← वापस", "← Back"), v -> closeTestCenter.run());
+        backBtn.setTextSize(13f);
+        backBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+        topRow.addView(backBtn);
+
+        TextView titleTv = new TextView(this);
+        titleTv.setText(tr("टेस्ट सेंटर (सक्रिय अलार्म)", "Test Center (Active Features)"));
+        titleTv.setTextSize(16.5f);
+        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        titleTv.setTextColor(textPrimary);
+        titleTv.setPadding(dp(10), 0, dp(4), 0);
+        topRow.addView(titleTv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        testCenterOverlay.addView(topRow, trLp);
+
+        TextView subInfo = new TextView(this);
+        subInfo.setText(tr("केवल वही अलार्म और वॉइस फीचर्स दिख रहे हैं जो वर्तमान में चालू (ON) हैं। किसी भी फीचर पर टैप करके तुरंत असली रिंगटोन व वॉइस टेस्ट करें।",
+                "Showing only features currently turned ON. Tap any item to preview its real ringtone & voice alert."));
+        subInfo.setTextSize(12f);
+        subInfo.setTextColor(textSub);
+        subInfo.setPadding(dp(4), 0, dp(4), dp(12));
+        testCenterOverlay.addView(subInfo);
+
+        int pct = BatteryInfo.read(this).percent;
+        int addedCount = 0;
+
+        if (prefs.getBoolean(Prefs.MONITOR_ENABLED, true)) {
+            int tgt = Prefs.effectiveTargetPercent(this);
+            addTestCenterRow(testCenterOverlay,
+                    tr("टारगेट चार्ज अलार्म (" + tgt + "%)", "Target Charge Alarm (" + tgt + "%)"),
+                    tr("चुनी हुई रिंगटोन + वॉइस अनाउंसमेंट का लाइव टेस्ट", "Live preview of selected ringtone + voice"),
+                    () -> launchAlarmPreview("charge", tgt));
+            addedCount++;
+        }
+        if (prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true)) {
+            addTestCenterRow(testCenterOverlay,
+                    tr("फुल चार्ज (100%) अलार्म", "Full Charge (100%) Alarm"),
+                    tr("100% पूरा होने पर बजने वाला अलार्म और वॉइस", "Full 100% alarm sound & voice preview"),
+                    () -> launchAlarmPreview("full", 100));
+            addedCount++;
+        }
+        if (prefs.getBoolean(Prefs.OVERCHARGE_REMINDER, true)) {
+            addTestCenterRow(testCenterOverlay,
+                    tr("ओवरचार्ज रिमाइंडर", "Overcharge Reminder"),
+                    tr("टारगेट से ज़्यादा चार्ज होने की चेतावनी", "Preview overcharge reminder alert"),
+                    () -> launchAlarmPreview("over", Math.min(100, pct + 5)));
+            addedCount++;
+        }
+        if (prefs.getBoolean(Prefs.SMART_NIGHT_LIMIT, false)) {
+            int nt = prefs.getInt(Prefs.NIGHT_LIMIT_PERCENT, 80);
+            addTestCenterRow(testCenterOverlay,
+                    tr("स्मार्ट नाइट लिमिट (" + nt + "%)", "Smart Night Limit (" + nt + "%)"),
+                    tr("रात की चार्जिंग सीमा अलार्म का प्रीव्यू", "Preview night charging limit alert"),
+                    () -> launchAlarmPreview("night_limit", nt));
+            addedCount++;
+        }
+        if (prefs.getBoolean(Prefs.TEMP_WARNING_ENABLED, true)) {
+            int tl = prefs.getInt(Prefs.TEMP_WARNING_LEVEL, 45);
+            addTestCenterRow(testCenterOverlay,
+                    tr("ओवरहीट सुरक्षा अलार्म (" + tl + "°C)", "Overheat Protection Alarm (" + tl + "°C)"),
+                    tr("अधिक तापमान होने पर बजने वाली चेतावनी", "Preview overheat warning alarm & voice"),
+                    () -> launchAlarmPreview("temp", tl));
+            addedCount++;
+        }
+        if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {
+            addTestCenterRow(testCenterOverlay,
+                    tr("एंटी-थेफ्ट (चार्जर हटाने का) अलार्म", "Anti-Theft Unplug Alarm"),
+                    tr("चार्जर हटने पर बजने वाला सुरक्षा सायरन", "Preview anti-theft security siren & voice"),
+                    () -> launchAlarmPreview("theft", pct));
+            addedCount++;
+        }
+        if (prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false)) {
+            addTestCenterRow(testCenterOverlay,
+                    tr("मोशन / पॉकेट सुरक्षा अलार्म", "Motion / Pocket Security Alarm"),
+                    tr("फ़ोन हिलने पर बजने वाला मोशन अलार्म", "Preview motion detection alarm & voice"),
+                    () -> launchAlarmPreview("motion", pct));
+            addedCount++;
+        }
+        if (prefs.getBoolean(Prefs.CUSTOM_ALERTS_ENABLED, true)) {
+            addTestCenterRow(testCenterOverlay,
+                    tr("कस्टम प्रतिशत माइलस्टोन अलर्ट", "Custom % Milestone Alert"),
+                    tr("कस्टम % पूरा होने की सूचना और वॉइस", "Preview custom percentage milestone alert"),
+                    () -> launchAlarmPreview("milestone", pct));
+            addedCount++;
+        }
+        if (prefs.getBoolean(Prefs.PLUG_VOICE_ENABLED, true)) {
+            addTestCenterRow(testCenterOverlay,
+                    tr("चार्जर प्लग-इन वॉइस अनाउंसमेंट", "Charger Plug-In Voice Announcement"),
+                    tr("आपके नाम और कस्टम संदेश के साथ लाइव वॉइस सुनें", "Hear live plug-in voice greeting"),
+                    () -> VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.connectedText(this)));
+            addTestCenterRow(testCenterOverlay,
+                    tr("चार्जर अनप्लग वॉइस अनाउंसमेंट", "Charger Unplug Voice Announcement"),
+                    tr("चार्जर हटने पर बोलने वाला वॉइस संदेश सुनें", "Hear live unplug voice greeting"),
+                    () -> VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.disconnectedText(this)));
+            addedCount += 2;
+        }
+
+        if (addedCount == 0) {
+            TextView emptyTv = new TextView(this);
+            emptyTv.setText(tr("अभी कोई भी अलार्म या वॉइस फीचर चालू नहीं है। पहले 'अलार्म' या 'सुरक्षा' टैब से कोई फीचर चालू करें।",
+                    "No alarms or voice features are currently enabled. Turn on a feature in Alarms or Safety first."));
+            emptyTv.setTextSize(13f);
+            emptyTv.setTextColor(textSub);
+            emptyTv.setPadding(dp(12), dp(20), dp(12), dp(20));
+            testCenterOverlay.addView(emptyTv);
+        }
+
+        monitorMainCol.setVisibility(View.GONE);
+        testCenterOverlay.setVisibility(View.VISIBLE);
+        activeSubPageCloseAction = closeTestCenter;
+        scrollParentToTop(testCenterOverlay);
+
+        int animMs = DeviceCompat.tabAnimDurationMs(this);
+        if (animMs > 0) {
+            testCenterOverlay.setAlpha(0f);
+            testCenterOverlay.setTranslationX(dp(26));
+            testCenterOverlay.animate().alpha(1f).translationX(0f).setDuration(animMs + 30)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        } else {
+            testCenterOverlay.setAlpha(1f);
+            testCenterOverlay.setTranslationX(0f);
+        }
+    }
+
+    private void addTestCenterRow(LinearLayout parent, String title, String sub, Runnable onTest) {
+        LinearLayout card = addCard(parent, dp(14), dp(12), dp(10));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout textCol = new LinearLayout(this);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(14f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(textPrimary);
+        textCol.addView(t);
+
+        TextView s = new TextView(this);
+        s.setText(sub);
+        s.setTextSize(11.5f);
+        s.setTextColor(textSub);
+        s.setPadding(0, dp(2), 0, 0);
+        textCol.addView(s);
+
+        row.addView(textCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView btn = makeQuickChip(tr("▶ टेस्ट", "▶ Test"), v -> onTest.run());
+        btn.setTextSize(12f);
+        btn.setPadding(dp(12), dp(7), dp(12), dp(7));
+        row.addView(btn);
+        card.addView(row);
+    }
+
+    private void launchAlarmPreview(String type, int val) {
+        Intent a = new Intent(this, AlarmActivity.class);
+        a.putExtra("percent", val);
+        a.putExtra("type", type);
+        startActivity(a);
+    }
+
     private void addPercentSliderRow(LinearLayout parent, String title, String prefKey, int defaultPct) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2976,27 +3308,25 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout card = findCollapsibleInner(child);
             if (card == null) continue;
 
-            card.setPadding(dp(16), dp(14), dp(16), dp(14));
+            card.setPadding(dp(16), dp(18), dp(16), dp(18));
             if (child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
-                ((LinearLayout.LayoutParams) child.getLayoutParams()).bottomMargin = dp(10);
+                ((LinearLayout.LayoutParams) child.getLayoutParams()).bottomMargin = dp(12);
             }
 
             View first = card.getChildAt(0);
-            first.setPadding(dp(2), dp(6), dp(2), dp(6));
+            first.setPadding(dp(2), dp(8), dp(2), dp(8));
             String sectionTitle = extractCardTitle(first);
 
-            if (first instanceof android.view.ViewGroup && ((android.view.ViewGroup) first).getChildCount() > 0) {
-                View textCol = ((android.view.ViewGroup) first).getChildAt(0);
-                if (textCol instanceof android.view.ViewGroup) {
-                    android.view.ViewGroup tcg = (android.view.ViewGroup) textCol;
-                    if (tcg.getChildCount() > 0 && tcg.getChildAt(0) instanceof TextView) {
-                        ((TextView) tcg.getChildAt(0)).setTextSize(15.5f);
-                    }
-                    if (tcg.getChildCount() > 1 && tcg.getChildAt(1) instanceof TextView) {
-                        TextView subTv = (TextView) tcg.getChildAt(1);
-                        subTv.setTextSize(12f);
-                        subTv.setPadding(0, dp(3), 0, 0);
-                    }
+            View textCol = first.findViewWithTag("CARD_TEXT_COL");
+            if (textCol instanceof android.view.ViewGroup) {
+                android.view.ViewGroup tcg = (android.view.ViewGroup) textCol;
+                if (tcg.getChildCount() > 0 && tcg.getChildAt(0) instanceof TextView) {
+                    ((TextView) tcg.getChildAt(0)).setTextSize(16f);
+                }
+                if (tcg.getChildCount() > 1 && tcg.getChildAt(1) instanceof TextView) {
+                    TextView subTv = (TextView) tcg.getChildAt(1);
+                    subTv.setTextSize(12.5f);
+                    subTv.setPadding(0, dp(4), 0, 0);
                 }
             }
 
@@ -3771,7 +4101,8 @@ public class MainActivity extends AppCompatActivity {
         voltSub.setText(b.plugText());
 
         healthVal.setText(b.healthText());
-        int estCap = b.estimatedFullCapacityMah();
+        int customMah = prefs.getInt(Prefs.CUSTOM_DESIGN_MAH, 0);
+        int estCap = customMah > 0 ? customMah : b.estimatedFullCapacityMah();
         healthSub.setText(estCap > 0 ? ("~" + estCap + " mAh") : "Optimal");
         healthSub.setTextColor("Good".equals(b.healthText()) ? ACCENT_GREEN : ACCENT_AMBER);
 

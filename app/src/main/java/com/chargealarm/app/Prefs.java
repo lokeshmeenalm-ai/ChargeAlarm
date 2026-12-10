@@ -96,6 +96,16 @@ public class Prefs {
     public static final String REDUCE_ANIMATIONS = "reduce_animations";
     public static final String TTS_AUDIO_DUCKING = "tts_audio_ducking";
     public static final String TTS_USE_ALARM_STREAM = "tts_use_alarm_stream";
+    // v21.0 Target Lock & Non-Duplicate Zero-RAM Smart Advanced Controls
+    public static final String TARGET_SLIDER_LOCKED = "target_slider_locked";
+    public static final String SHOW_EXACT_WATTS = "show_exact_watts";
+    public static final String MAX_REPEAT_COUNT = "max_repeat_count";
+    public static final String GENTLE_FADE_IN_SEC = "gentle_fade_in_sec";
+    public static final String AUTO_CLEAR_LOW_ON_PLUG = "auto_clear_low_on_plug";
+    public static final String USB_SLOW_NOTICE = "usb_slow_notice";
+    public static final String CANCEL_THEFT_ON_REPLUG = "cancel_theft_on_replug";
+    public static final String IGNORE_TINY_SESSIONS = "ignore_tiny_sessions";
+    public static final String TTS_SPEAK_TEMP = "tts_speak_temp";
     public static final String CUSTOM_UNPLUG_GREETING = "custom_unplug_greeting";
     public static final String THEME_PALETTE = "theme_palette";
     public static final String AMOLED_DARK_MODE = "amoled_dark_mode";

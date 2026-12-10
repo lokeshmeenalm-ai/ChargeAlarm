@@ -6,6 +6,8 @@ import android.content.IntentFilter;
 import android.os.BatteryManager;
 
 public class BatteryInfo {
+    private static double smoothedCapMah = -1;
+    private static int lastStableCapMah = -1;
     public int percent, temperatureC, voltageMv, status, plugged, health, currentNowMa;
     public double temperatureExactC, wattageW;
     public long chargeCounterUah;
@@ -24,7 +26,18 @@ public class BatteryInfo {
             int rawTemp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0);
             b.temperatureExactC = rawTemp / 10.0;
             b.temperatureC = rawTemp / 10;
-            b.voltageMv = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
+            int rawV = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
+            if (rawV > 100000) {
+                rawV = rawV / 1000;
+            } else if (rawV > 0 && rawV < 100) {
+                int sysMv = readSysfsVoltageMv();
+                if (sysMv >= 2500 && sysMv <= 10000) {
+                    rawV = sysMv;
+                } else {
+                    rawV = rawV * 1000;
+                }
+            }
+            b.voltageMv = rawV;
             b.status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
             b.plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
             b.health = i.getIntExtra(BatteryManager.EXTRA_HEALTH, 0);
@@ -76,10 +89,38 @@ public class BatteryInfo {
         return "Cool";
     }
 
+    private static int readSysfsVoltageMv() {
+        String[] paths = new String[]{
+                "/sys/class/power_supply/battery/voltage_now",
+                "/sys/class/power_supply/bms/voltage_now"
+        };
+        for (String path : paths) {
+            try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(path))) {
+                String line = br.readLine();
+                if (line != null) {
+                    long v = Long.parseLong(line.trim());
+                    if (v > 100000) v = v / 1000;
+                    if (v >= 2500 && v <= 10000) return (int) v;
+                }
+            } catch (Exception ignored) {}
+        }
+        return -1;
+    }
+
     public int estimatedFullCapacityMah() {
-        if (chargeCounterUah <= 0 || percent <= 5) return -1;
-        int mah = (int) Math.round((chargeCounterUah / 1000.0) / (percent / 100.0));
-        return (mah >= 1000 && mah <= 15000) ? mah : -1;
+        if (chargeCounterUah <= 0 || percent <= 5) return lastStableCapMah;
+        int raw = (int) Math.round((chargeCounterUah / 1000.0) / (percent / 100.0));
+        if (raw < 1000 || raw > 15000) return lastStableCapMah;
+        if (smoothedCapMah < 0) {
+            smoothedCapMah = raw;
+            lastStableCapMah = Math.round(raw / 50f) * 50;
+        } else {
+            smoothedCapMah = (smoothedCapMah * 0.88) + (raw * 0.12);
+            if (Math.abs(smoothedCapMah - lastStableCapMah) >= 50) {
+                lastStableCapMah = (int) (Math.round(smoothedCapMah / 50.0) * 50);
+            }
+        }
+        return lastStableCapMah;
     }
 
     public int estimatedMinutesToTarget(int target) {
