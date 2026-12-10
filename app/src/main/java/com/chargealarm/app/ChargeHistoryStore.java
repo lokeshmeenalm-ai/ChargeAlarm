@@ -32,7 +32,8 @@ public class ChargeHistoryStore {
             o.put("pl", plug != null ? plug : "AC");
             JSONArray out = new JSONArray();
             out.put(o);
-            for (int i = 0; i < arr.length() && i < 49; i++) out.put(arr.get(i));
+            int maxKeep = Math.max(20, Math.min(100, prefs.getInt("history_max_sessions", 50))) - 1;
+            for (int i = 0; i < arr.length() && i < maxKeep; i++) out.put(arr.get(i));
             prefs.edit().putString("sessions", out.toString()).apply();
         } catch (Exception ignored) {}
     }

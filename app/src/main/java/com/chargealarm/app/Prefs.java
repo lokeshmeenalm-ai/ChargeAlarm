@@ -61,6 +61,42 @@ public class Prefs {
     public static final String AUTO_CLOUD_SYNC = "auto_cloud_sync";
     public static final String LAST_CLOUD_BACKUP_TIME = "last_cloud_backup_time";
     public static final String LAST_CLOUD_SYNC_TIME = "last_cloud_sync_time";
+    public static final String LAST_BACKUP_DEST = "last_backup_dest";
+    public static final String LAST_BACKUP_ITEMS = "last_backup_items";
+    public static final String LAST_BACKUP_BYTES = "last_backup_bytes";
+    public static final String BACKUP_SCHEDULE_MODE = "backup_schedule_mode";
+    public static final String BACKUP_INCLUDE_HISTORY = "backup_include_history";
+    public static final String BACKUP_INCLUDE_GREETINGS = "backup_include_greetings";
+    // v19.0 Section-level Advanced Settings (100% Zero-RAM & wired)
+    public static final String MONITOR_SHOW_MV = "monitor_show_mv";
+    public static final String TEMP_UNIT_FAHRENHEIT = "temp_unit_fahrenheit";
+    public static final String LOCKSCREEN_WIDGET_ENABLED = "lockscreen_widget_enabled";
+    public static final String PRE_TARGET_NOTIFY = "pre_target_notify";
+    public static final String OVERCHARGE_STEP_PCT = "overcharge_step_pct";
+    public static final String SLOW_CHARGER_MA_LIMIT = "slow_charger_ma_limit";
+    public static final String COOLDOWN_DROP_C = "cooldown_drop_c";
+    public static final String NIGHT_LIMIT_PERCENT = "night_limit_percent";
+    public static final String ALARM_WAKE_SCREEN = "alarm_wake_screen";
+    public static final String LOW_BATT_VOICE_ONLY = "low_batt_voice_only";
+    public static final String MILESTONE_VIBRATE = "milestone_vibrate";
+    public static final String SECURITY_TTS_REPEAT_SEC = "security_tts_repeat_sec";
+    public static final String AUTO_DISMISS_ON_UNPLUG = "auto_dismiss_on_unplug";
+    public static final String UNPLUG_STOP_DELAY_SEC = "unplug_stop_delay_sec";
+    public static final String SCHED_WEEKDAYS_ONLY = "sched_weekdays_only";
+    public static final String WRONG_PIN_ALERT_COUNT = "wrong_pin_alert_count";
+    public static final String THERMAL_FORCE_MAX_VOL = "thermal_force_max_vol";
+    public static final String MAX_INTRUDER_PHOTOS = "max_intruder_photos";
+    public static final String CUSTOM_DESIGN_MAH = "custom_design_mah";
+    public static final String HEALTH_TARGET_SCORE = "health_target_score";
+    public static final String IDLE_MIN_MINUTES = "idle_min_minutes";
+    public static final String HISTORY_MAX_SESSIONS = "history_max_sessions";
+    public static final String MIN_SESSION_MINUTES = "min_session_minutes";
+    public static final String LOG_SLOW_CHARGER_ALERTS = "log_slow_charger_alerts";
+    public static final String APP_LOCK_RELOCK_SEC = "app_lock_relock_sec";
+    public static final String COMPACT_UI_MODE = "compact_ui_mode";
+    public static final String REDUCE_ANIMATIONS = "reduce_animations";
+    public static final String TTS_AUDIO_DUCKING = "tts_audio_ducking";
+    public static final String TTS_USE_ALARM_STREAM = "tts_use_alarm_stream";
     public static final String CUSTOM_UNPLUG_GREETING = "custom_unplug_greeting";
     public static final String THEME_PALETTE = "theme_palette";
     public static final String AMOLED_DARK_MODE = "amoled_dark_mode";
@@ -281,7 +317,15 @@ public class Prefs {
 
     public static int effectiveTargetPercent(Context c) {
         SharedPreferences p = get(c);
-        if (isInScheduleWindow(c)) return p.getInt(SCHED_TARGET_PERCENT, 80);
+        if (isInScheduleWindow(c)) {
+            if (p.getBoolean(SCHED_WEEKDAYS_ONLY, false)) {
+                int dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK);
+                if (dow == Calendar.SATURDAY || dow == Calendar.SUNDAY) {
+                    return p.getInt(TARGET_PERCENT, 80);
+                }
+            }
+            return p.getInt(SCHED_TARGET_PERCENT, 80);
+        }
         return p.getInt(TARGET_PERCENT, 80);
     }
 

@@ -267,6 +267,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         if (theftFired || graceActive) return;
         boolean onlyLocked = prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true);
         if (onlyLocked && !Prefs.isDeviceLocked(this)) {
+            CloudBackupManager.runScheduledBackupOnUnplug(this);
             stopMonitoring();
             return;
         }
@@ -413,8 +414,9 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         int target = Prefs.effectiveTargetPercent(this);
         int tempLimit = prefs.getInt(Prefs.TEMP_WARNING_LEVEL, 45);
 
+        int nightTarget = Math.max(70, Math.min(95, prefs.getInt(Prefs.NIGHT_LIMIT_PERCENT, 80)));
         if (prefs.getBoolean(Prefs.SMART_NIGHT_LIMIT, false) && Prefs.isNightNow()) {
-            if (!nightFired && b.percent >= 80) {
+            if (!nightFired && b.percent >= nightTarget) {
                 nightFired = true;
                 lastRepeatTime = System.currentTimeMillis();
                 fireAlarm(b.percent, "night_limit");
@@ -431,8 +433,9 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             lastRepeatTime = System.currentTimeMillis();
             fireAlarm(100, "full");
         }
+        int overStep = Math.max(2, Math.min(15, prefs.getInt(Prefs.OVERCHARGE_STEP_PCT, 5)));
         if (prefs.getBoolean(Prefs.OVERCHARGE_REMINDER, true) && targetFired && !overFired
-                && b.percent >= Math.min(100, target + 5)) {
+                && b.percent >= Math.min(100, target + overStep)) {
             overFired = true;
             fireAlarm(b.percent, "over");
         }
@@ -453,7 +456,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         if (prefs.getBoolean(Prefs.TEMP_WARNING_ENABLED, true) && !tempFired && b.temperatureC >= tempLimit) {
             tempFired = true;
             fireAlarm(b.temperatureC, "temp");
-        } else if (tempFired && b.temperatureC <= (tempLimit - 4)) {
+        } else if (tempFired && b.temperatureC <= (tempLimit - Math.max(2, Math.min(8, prefs.getInt(Prefs.COOLDOWN_DROP_C, 4))))) {
             tempFired = false;
             if (prefs.getBoolean(Prefs.COOLDOWN_ALERT_ENABLED, true)) {
                 notifyCooldown(b.temperatureC);
@@ -479,9 +482,10 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             }
         }
 
+        int slowMa = Math.max(200, Math.min(900, prefs.getInt(Prefs.SLOW_CHARGER_MA_LIMIT, 450)));
         if (prefs.getBoolean(Prefs.SLOW_CHARGER_ALERT, true) && !slowFired
                 && (System.currentTimeMillis() - sessionStart) > 30000
-                && b.percent < 90 && b.currentNowMa > 0 && b.currentNowMa < 450) {
+                && b.percent < 90 && b.currentNowMa > 0 && b.currentNowMa < slowMa) {
             slowFired = true;
             notifySlowCharger(b.currentNowMa);
         }

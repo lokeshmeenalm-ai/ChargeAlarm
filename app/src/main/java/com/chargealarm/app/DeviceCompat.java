@@ -35,10 +35,12 @@ public final class DeviceCompat {
     }
 
     public static boolean isSafeForTransitions(Context ctx) {
+        if (Prefs.get(ctx).getBoolean(Prefs.REDUCE_ANIMATIONS, false)) return false;
         return !isLowSpecDevice(ctx) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O;
     }
 
     public static int tabAnimDurationMs(Context ctx) {
+        if (Prefs.get(ctx).getBoolean(Prefs.REDUCE_ANIMATIONS, false)) return 0;
         return isLowSpecDevice(ctx) ? 0 : 160;
     }
 

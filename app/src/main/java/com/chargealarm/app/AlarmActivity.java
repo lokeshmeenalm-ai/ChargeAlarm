@@ -345,11 +345,13 @@ public class AlarmActivity extends AppCompatActivity {
                         @Override public void run() {
                             if (tts != null && !isFinishing() && !isDestroyed()) {
                                 tts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "charge_alarm_tts_rep");
-                                handler.postDelayed(this, 7000L);
+                                long repMs = Math.max(4, Math.min(20, Prefs.get(AlarmActivity.this).getInt(Prefs.SECURITY_TTS_REPEAT_SEC, 7))) * 1000L;
+                                handler.postDelayed(this, repMs);
                             }
                         }
                     };
-                    handler.postDelayed(repeatTts, 7000L);
+                    long initRepMs = Math.max(4, Math.min(20, Prefs.get(AlarmActivity.this).getInt(Prefs.SECURITY_TTS_REPEAT_SEC, 7))) * 1000L;
+                    handler.postDelayed(repeatTts, initRepMs);
                 }
             }
         });
@@ -359,7 +361,8 @@ public class AlarmActivity extends AppCompatActivity {
         try {
             boolean forceSpeaker = Prefs.get(this).getBoolean(Prefs.FORCE_SPEAKER_ENABLED, true);
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-            if (am != null && Prefs.get(this).getBoolean(Prefs.OVERRIDE_SILENT_MODE, true)) {
+            boolean thermalBoost = "temp".equals(type) && Prefs.get(this).getBoolean(Prefs.THERMAL_FORCE_MAX_VOL, true);
+            if (am != null && (thermalBoost || Prefs.get(this).getBoolean(Prefs.OVERRIDE_SILENT_MODE, true))) {
                 am.setStreamVolume(AudioManager.STREAM_ALARM,
                         am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
             }
