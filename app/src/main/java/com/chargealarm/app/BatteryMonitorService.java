@@ -686,14 +686,42 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         int eta = b.estimatedMinutesToTarget(target);
         if (eta > 0) text += " • ~" + eta + "m";
 
-        return new NotificationCompat.Builder(this, CH_MONITOR)
+        NotificationCompat.Builder _nb = new NotificationCompat.Builder(this, CH_MONITOR)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(hi ? "⚡ चार्ज अलार्म चालू (हटाते ही बंद)" : "⚡ ChargeAlarm Active (Zero-RAM)")
                 .setContentText(text)
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(pi)
-                .build();
+                
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        try {
+            if (b != null && b.charging && prefs != null && prefs.getBoolean(Prefs.LOCKSCREEN_WIDGET_ENABLED, true)) {
+                int _tgt = Prefs.effectiveTargetPercent(this);
+                float _tempVal = (float) b.temperatureC;
+                double _minPerPct = (b.currentNowMa >= 200) ? Math.max(0.4, Math.min(3.5, 2400.0 / b.currentNowMa)) : 1.2;
+                int _etaT = Math.max(0, (int) Math.round(Math.max(0, _tgt - b.percent) * _minPerPct));
+                int _etaF = Math.max(0, (int) Math.round(Math.max(0, 100 - b.percent) * _minPerPct));
+                LockScreenChartRenderer.recordPoint(_tempVal, _etaF);
+                boolean _alarmOn = prefs.getBoolean(Prefs.MONITOR_ENABLED, true) || prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true);
+                boolean _motionOn = prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false);
+                boolean _theftOn = prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false);
+                boolean _lockOnly = prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true);
+                Bitmap _chart = LockScreenChartRenderer.render(this, b.percent, _tempVal, _etaT, _etaF,
+                        _alarmOn, _tgt, _motionOn, _theftOn, _lockOnly);
+                if (_chart != null) {
+                    _nb.setStyle(new NotificationCompat.BigPictureStyle()
+                            .bigPicture(_chart)
+                            .setBigContentTitle(Prefs.isHindi(this)
+                                    ? ("⚡ स्मार्ट चार्जिंग विजेट • " + b.percent + "%")
+                                    : ("⚡ Smart Charging Widget • " + b.percent + "%"))
+                            .setSummaryText(Prefs.isHindi(this)
+                                    ? ("तापमान, फुल ETA व सुरक्षा स्थिति ग्राफ")
+                                    : ("Temp, Full ETA & Protection Status Graph")));
+                }
+            }
+        } catch (Throwable ignored) {}
+        return _nb.build();
     }
 
     private void createChannels() {

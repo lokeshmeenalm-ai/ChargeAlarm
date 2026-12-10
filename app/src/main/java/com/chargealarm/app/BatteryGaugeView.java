@@ -31,32 +31,24 @@ public class BatteryGaugeView extends View {
 
     public BatteryGaugeView(Context context) {
         super(context);
-        float d = getResources().getDisplayMetrics().density;
-
         trackPaint.setStyle(Paint.Style.STROKE);
-        trackPaint.setStrokeWidth(15f * d);
         trackPaint.setStrokeCap(Paint.Cap.ROUND);
 
         glowPaint.setStyle(Paint.Style.STROKE);
-        glowPaint.setStrokeWidth(24f * d);
         glowPaint.setStrokeCap(Paint.Cap.ROUND);
 
         progressPaint.setStyle(Paint.Style.STROKE);
-        progressPaint.setStrokeWidth(15f * d);
         progressPaint.setStrokeCap(Paint.Cap.ROUND);
 
         markerPaint.setStyle(Paint.Style.FILL);
 
         percentPaint.setTextAlign(Paint.Align.CENTER);
-        percentPaint.setTextSize(42f * d);
         percentPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
 
         statusPaint.setTextAlign(Paint.Align.CENTER);
-        statusPaint.setTextSize(12.5f * d);
         statusPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
 
         subPaint.setTextAlign(Paint.Align.CENTER);
-        subPaint.setTextSize(11.5f * d);
 
         setThemeColors(true, 0xFF0EA5E9, 0xFFF8FAFC, 0xFF94A3B8, 0xFF1E293B);
     }
@@ -90,9 +82,9 @@ public class BatteryGaugeView extends View {
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         float d = getResources().getDisplayMetrics().density;
-        int size = (int) (192 * d);
-        int w = resolveSize(size, widthMeasureSpec);
-        int h = resolveSize(size, heightMeasureSpec);
+        int pref = (int) (176 * d);
+        int w = resolveSize(pref, widthMeasureSpec);
+        int h = resolveSize(pref, heightMeasureSpec);
         int min = Math.min(w, h);
         setMeasuredDimension(min, min);
     }
@@ -100,10 +92,22 @@ public class BatteryGaugeView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float d = getResources().getDisplayMetrics().density;
-        float pad = 18f * d;
+        int size = Math.min(getWidth(), getHeight());
+        if (size <= 0) return;
+
+        float s = size / 192f;
+        float pad = 16f * s;
         float cx = getWidth() / 2f;
         float cy = getHeight() / 2f;
+
+        trackPaint.setStrokeWidth(13f * s);
+        glowPaint.setStrokeWidth(20f * s);
+        progressPaint.setStrokeWidth(13f * s);
+
+        statusPaint.setTextSize(11.5f * s);
+        percentPaint.setTextSize(38f * s);
+        subPaint.setTextSize(10.5f * s);
+
         arcRect.set(pad, pad, getWidth() - pad, getHeight() - pad);
 
         int accent = accentColor((int) animatedPercent);
@@ -128,11 +132,14 @@ public class BatteryGaugeView extends View {
         float radius = (getWidth() - 2f * pad) / 2f;
         float mx = cx + (float) (radius * Math.cos(rad));
         float my = cy + (float) (radius * Math.sin(rad));
-        canvas.drawCircle(mx, my, 5f * d, markerPaint);
+        canvas.drawCircle(mx, my, 4.5f * s, markerPaint);
 
-        canvas.drawText(Math.round(animatedPercent) + "%", cx, cy + 8f * d, percentPaint);
-        canvas.drawText(charging ? "⚡ CHARGING" : "● ON BATTERY", cx, cy - 30f * d, statusPaint);
-        canvas.drawText(subtitle, cx, cy + 32f * d, subPaint);
+        canvas.drawText(charging ? "⚡ CHARGING" : "• ON BATTERY", cx, cy - 28f * s, statusPaint);
+        canvas.drawText(Math.round(animatedPercent) + "%", cx, cy + 12f * s, percentPaint);
+
+        String sub = subtitle;
+        if (sub.length() > 20) sub = sub.substring(0, 19) + "…";
+        canvas.drawText(sub, cx, cy + 34f * s, subPaint);
     }
 
     private int accentColor(int pct) {

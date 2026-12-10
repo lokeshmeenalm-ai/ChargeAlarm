@@ -33,7 +33,9 @@ public final class LockScreenChartRenderer {
         etaHistory.clear();
     }
 
-    public static synchronized Bitmap render(Context ctx, int percent, float tempC, int etaTargetMin, int etaFullMin) {
+    public static synchronized Bitmap render(
+            Context ctx, int percent, float tempC, int etaTargetMin, int etaFullMin,
+            boolean alarmActive, int targetPct, boolean motionActive, boolean antiTheftActive, boolean lockOnlyActive) {
         try {
             int w = DeviceCompat.lockScreenChartWidth(ctx);
             int h = DeviceCompat.lockScreenChartHeight(ctx);
@@ -46,36 +48,71 @@ public final class LockScreenChartRenderer {
 
             boolean hi = Prefs.isHindi(ctx);
             float scale = w / 720f;
+            float left = 20f * scale;
+            float right = w - 20f * scale;
 
             Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             titlePaint.setColor(Color.WHITE);
             titlePaint.setTextSize(22f * scale);
             titlePaint.setFakeBoldText(true);
             String title = "⚡ " + percent + "%  •  🌡️ " + String.format(java.util.Locale.US, "%.1f°C", tempC);
-            canvas.drawText(title, 20f * scale, 34f * scale, titlePaint);
+            canvas.drawText(title, left, 30f * scale, titlePaint);
 
             Paint etaPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             etaPaint.setColor(0xFF7DD3FC);
             etaPaint.setTextSize(19f * scale);
             etaPaint.setFakeBoldText(true);
             String etaStr = etaFullMin > 0
-                    ? (hi ? ("फुल: ~" + etaFullMin + " मि.") : ("Full: ~" + etaFullMin + "m"))
-                    : (hi ? "लगभग फुल" : "Almost Full");
+                    ? (hi ? ("फुल ETA: ~" + etaFullMin + " मि.") : ("Full ETA: ~" + etaFullMin + "m"))
+                    : (hi ? "100% लगभग फुल" : "Almost 100%");
             float etaW = etaPaint.measureText(etaStr);
-            canvas.drawText(etaStr, w - etaW - 20f * scale, 34f * scale, etaPaint);
+            canvas.drawText(etaStr, right - etaW, 30f * scale, etaPaint);
 
-            float left = 22f * scale;
-            float top = 54f * scale;
-            float right = w - 22f * scale;
-            float bottom = h - 34f * scale;
+            Paint chipBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            Paint chipTxt = new Paint(Paint.ANTI_ALIAS_FLAG);
+            chipTxt.setTextSize(13.5f * scale);
+            chipTxt.setFakeBoldText(true);
+
+            String alarmTxt = alarmActive
+                    ? (hi ? ("🔔 अलार्म सक्रिय (" + targetPct + "%)") : ("🔔 Alarm Active (" + targetPct + "%)"))
+                    : (hi ? "🔕 अलार्म बंद" : "🔕 Alarm Off");
+            float aw = chipTxt.measureText(alarmTxt) + 18f * scale;
+            RectF aRect = new RectF(left, 39f * scale, left + aw, 63f * scale);
+            chipBg.setColor(alarmActive ? 0x3310B981 : 0x2694A3B8);
+            canvas.drawRoundRect(aRect, 12f * scale, 12f * scale, chipBg);
+            chipTxt.setColor(alarmActive ? 0xFF34D399 : 0xFFCBD5E1);
+            canvas.drawText(alarmTxt, left + 9f * scale, 55.5f * scale, chipTxt);
+
+            float sx = left + aw + 8f * scale;
+            String motionTxt = motionActive ? (hi ? "📱 मोशन ✓" : "📱 Motion ✓") : (hi ? "📱 मोशन ✕" : "📱 Motion ✕");
+            float mw = chipTxt.measureText(motionTxt) + 16f * scale;
+            RectF mRect = new RectF(sx, 39f * scale, sx + mw, 63f * scale);
+            chipBg.setColor(motionActive ? 0x3338BDF8 : 0x1F94A3B8);
+            canvas.drawRoundRect(mRect, 12f * scale, 12f * scale, chipBg);
+            chipTxt.setColor(motionActive ? 0xFF7DD3FC : 0xFF94A3B8);
+            canvas.drawText(motionTxt, sx + 8f * scale, 55.5f * scale, chipTxt);
+
+            sx += mw + 8f * scale;
+            String theftTxt = antiTheftActive
+                    ? ((lockOnlyActive ? "🔒 " : "") + (hi ? "🚨 एंटी-थेफ्ट ✓" : "🚨 Theft ✓"))
+                    : (hi ? "🚨 एंटी-थेफ्ट ✕" : "🚨 Theft ✕");
+            float twChip = chipTxt.measureText(theftTxt) + 16f * scale;
+            RectF tRect = new RectF(sx, 39f * scale, sx + twChip, 63f * scale);
+            chipBg.setColor(antiTheftActive ? 0x33F59E0B : 0x1F94A3B8);
+            canvas.drawRoundRect(tRect, 12f * scale, 12f * scale, chipBg);
+            chipTxt.setColor(antiTheftActive ? 0xFFFBBF24 : 0xFF94A3B8);
+            canvas.drawText(theftTxt, sx + 8f * scale, 55.5f * scale, chipTxt);
+
+            float top = 74f * scale;
+            float bottom = h - 30f * scale;
             float gw = right - left;
             float gh = bottom - top;
 
             Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             gridPaint.setColor(0x26FFFFFF);
             gridPaint.setStrokeWidth(1.2f * scale);
-            for (int g = 0; g <= 3; g++) {
-                float y = top + (gh * g / 3f);
+            for (int g = 0; g <= 2; g++) {
+                float y = top + (gh * g / 2f);
                 canvas.drawLine(left, y, right, y, gridPaint);
             }
 
@@ -93,7 +130,7 @@ public final class LockScreenChartRenderer {
             }
             Paint tempLine = new Paint(Paint.ANTI_ALIAS_FLAG);
             tempLine.setStyle(Paint.Style.STROKE);
-            tempLine.setStrokeWidth(4f * scale);
+            tempLine.setStrokeWidth(3.8f * scale);
             tempLine.setStrokeCap(Paint.Cap.ROUND);
             tempLine.setColor(tempC >= 41f ? 0xFFF87171 : 0xFFFBBF24);
             canvas.drawPath(tempPath, tempLine);
@@ -126,25 +163,25 @@ public final class LockScreenChartRenderer {
 
             Paint etaLine = new Paint(Paint.ANTI_ALIAS_FLAG);
             etaLine.setStyle(Paint.Style.STROKE);
-            etaLine.setStrokeWidth(4f * scale);
+            etaLine.setStrokeWidth(3.8f * scale);
             etaLine.setStrokeCap(Paint.Cap.ROUND);
             etaLine.setColor(0xFF38BDF8);
             canvas.drawPath(etaPath, etaLine);
 
             Paint legPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            legPaint.setTextSize(15f * scale);
+            legPaint.setTextSize(14f * scale);
             legPaint.setColor(0xFFFBBF24);
-            canvas.drawText(hi ? "● तापमान (°C)" : "● Temp (°C)", left, h - 10f * scale, legPaint);
+            canvas.drawText(hi ? "● तापमान (°C)" : "● Temp (°C)", left, h - 8f * scale, legPaint);
 
             legPaint.setColor(0xFF38BDF8);
-            canvas.drawText(hi ? "● शेष समय (ETA)" : "● Time Left (ETA)", left + 160f * scale, h - 10f * scale, legPaint);
+            canvas.drawText(hi ? "● फुल ETA (मिनट)" : "● Full ETA (min)", left + 150f * scale, h - 8f * scale, legPaint);
 
             legPaint.setColor(0xFF94A3B8);
             String tTarget = etaTargetMin > 0
                     ? (hi ? ("टारगेट: ~" + etaTargetMin + " मि.") : ("Target: ~" + etaTargetMin + "m"))
                     : (hi ? "टारगेट पूर्ण" : "Target Done");
             float tw = legPaint.measureText(tTarget);
-            canvas.drawText(tTarget, right - tw, h - 10f * scale, legPaint);
+            canvas.drawText(tTarget, right - tw, h - 8f * scale, legPaint);
 
             return bmp;
         } catch (Throwable t) {

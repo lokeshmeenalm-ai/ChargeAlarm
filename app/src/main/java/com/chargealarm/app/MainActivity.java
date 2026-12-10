@@ -3,6 +3,8 @@ package com.chargealarm.app;
 import android.Manifest;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import androidx.biometric.BiometricPrompt;
+import androidx.biometric.BiometricManager;
 import java.io.InputStream;
 import java.io.FileOutputStream;
 import java.io.File;
@@ -103,6 +105,8 @@ public class MainActivity extends AppCompatActivity {
     private MaterialButton settingsTopBtn;
     private BottomNavigationView bottomNavView;
     private int lastMainTabId = R.id.nav_monitor;
+    private static boolean sessionAppUnlocked = false;
+    private LinearLayout appLockOverlay;
     private TextView monitorGreetingBanner;
     private LinearLayout monitorProfileBar;
     private MaterialButton removePhotoBtn;
@@ -263,7 +267,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(20), dp(14), dp(20), dp(8));
+        topBar.setPadding(dp(16), dp(8), dp(16), dp(4));
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -425,6 +429,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         setContentView(shell);
+        enforceAppLockIfNeeded();
     }
 
     // TAB 1: Zero-Scroll Material 3 Dashboard + Fast Charge Banner + Dual ETA (Target & 100%)
@@ -435,7 +440,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout col = new LinearLayout(this);
         col.setClipToPadding(false);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(10), dp(4), dp(10), dp(6));
+        col.setPadding(dp(12), dp(2), dp(12), dp(6));
         col.setGravity(Gravity.CENTER_HORIZONTAL);
 
         // Compact Fast Charging Side Indicator (positioned inside gaugeWrap corner)
@@ -446,28 +451,18 @@ public class MainActivity extends AppCompatActivity {
         speedBanner.setPadding(dp(8), dp(3), dp(8), dp(3));
         speedBanner.setVisibility(View.GONE);
 
-        monitorProfileBar = new LinearLayout(this);
-        monitorProfileBar.setOrientation(LinearLayout.HORIZONTAL);
-        monitorProfileBar.setGravity(Gravity.CENTER_VERTICAL);
-        monitorProfileBar.setPadding(dp(2), dp(0), dp(2), dp(3));
-        monitorAvatarView = createCircularAvatarView(dp(26));
-        LinearLayout.LayoutParams maLp = new LinearLayout.LayoutParams(dp(26), dp(26));
-        maLp.rightMargin = dp(10);
-        monitorProfileBar.addView(monitorAvatarView, maLp);
-        monitorGreetingBanner = new TextView(this);
-        monitorGreetingBanner.setTextSize(13f);
-        monitorGreetingBanner.setTypeface(Typeface.DEFAULT_BOLD);
-        monitorGreetingBanner.setTextColor(textPrimary);
-        monitorProfileBar.addView(monitorGreetingBanner);
-        monitorProfileBar.setVisibility(View.GONE);
-        col.addView(monitorProfileBar);
-
-        LinearLayout gaugeWrap = new LinearLayout(this);
-        gaugeWrap.setGravity(Gravity.CENTER);
-        gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, DeviceCompat.isLowSpecDevice(this) ? dp(126) : dp(142)));
+        FrameLayout gaugeWrap = new FrameLayout(this);
+        gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, DeviceCompat.isLowSpecDevice(this) ? dp(152) : dp(172)));
         gaugeView = new BatteryGaugeView(this);
         gaugeView.setThemeColors(isDark, accentPrimary, textPrimary, textSub, bgTile);
-        gaugeWrap.addView(gaugeView);
+        gaugeWrap.addView(gaugeView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        FrameLayout.LayoutParams sbCorner = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        sbCorner.topMargin = dp(2);
+        sbCorner.rightMargin = dp(2);
+        speedBanner.setZ(dp(4));
+        gaugeWrap.addView(speedBanner, sbCorner);
         col.addView(gaugeWrap);
 
         // Dual ETA Row (Target % ETA + 100% Full Charge ETA)
@@ -543,28 +538,6 @@ public class MainActivity extends AppCompatActivity {
         targetLabel.setTextColor(accentPrimary);
         topTarget.addView(targetLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-        ChipGroup presets = new ChipGroup(this);
-        presets.setChipSpacingHorizontal(dp(4));
-        int[] presetVals = {80, 85, 90, 100};
-        for (int pv : presetVals) {
-            Chip chip = new Chip(this);
-            chip.setText(pv + "%");
-            chip.setTextSize(11.5f);
-            chip.setChipMinHeight(dp(26));
-            chip.setEnsureMinTouchTargetSize(false);
-            chip.setChipBackgroundColor(ColorStateList.valueOf(bgTile));
-            chip.setChipStrokeColor(ColorStateList.valueOf(strokeClr));
-            chip.setChipStrokeWidth(dp(1));
-            chip.setTextColor(textPrimary);
-            chip.setOnClickListener(v -> {
-                prefs.edit().putInt(Prefs.TARGET_PERCENT, pv).apply();
-                targetSlider.setValue(pv);
-                targetLabel.setText(tr("टारगेट: ", "Target: ") + pv + "%");
-                refreshStats();
-            });
-            presets.addView(chip);
-        }
-        topTarget.addView(presets);
         targetCard.addView(topTarget);
 
         targetSlider = createSlider(10, 100, 1, curTarget, val -> {
@@ -1274,6 +1247,27 @@ public class MainActivity extends AppCompatActivity {
         customMsgBtn.setOnClickListener(v -> showCustomGreetingsDialog());
         profileCard.addView(customMsgBtn);
 
+        addSwitchRow(profileCard,
+                tr("🌙 डार्क मोड (प्रोफ़ाइल से सीधा बदलाव)", "🌙 Dark Mode (Direct Toggle)"),
+                tr("यहीं से लाइट या डार्क थीम तुरंत बदलें", "Switch Light or Dark theme directly from Profile"),
+                Prefs.DARK_MODE, this::recreate);
+
+        MaterialButton notifPrefBtn = makePillOutlinedButton(tr("🔔 नोटिफिकेशन व अलर्ट प्रेफरेंस (टोन / वाइब्रेशन)", "🔔 Notification & Alert Preferences (Tone / Vibration)"));
+        notifPrefBtn.setOnClickListener(v -> showNotificationPreferencesDialog());
+        profileCard.addView(notifPrefBtn);
+
+        addSwitchRow(profileCard,
+                tr("🔐 ऐप लॉक व बायोमेट्रिक सुरक्षा", "🔐 App Lock & Biometric Security"),
+                tr("सेटिंग्स और अलार्म को पिन, पैटर्न या फिंगरप्रिंट से सुरक्षित रखें",
+                   "Lock app settings & alarms with PIN, Pattern or Fingerprint"),
+                Prefs.APP_LOCK_ENABLED, () -> {
+                    boolean wantLock = prefs.getBoolean(Prefs.APP_LOCK_ENABLED, false);
+                    if (wantLock) {
+                        sessionAppUnlocked = true;
+                        verifyDeviceSecurityAvailable();
+                    }
+                });
+
         updateProfileSummaryLabel();
         updateProfileAvatarViews();
 
@@ -1975,6 +1969,132 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {}
         openNotificationSettings();
+    }
+
+    private void showNotificationPreferencesDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+        MaterialButton ringBtn = makePillOutlinedButton(tr("🎵 अलार्म रिंगटोन / आवाज़ चुनें", "🎵 Choose Alarm Ringtone / Sound"));
+        ringBtn.setOnClickListener(v -> pickRingtone());
+        box.addView(ringBtn);
+
+        MaterialButton vibBtn = makePillOutlinedButton(tr("📳 वाइब्रेशन पैटर्न चुनें", "📳 Choose Vibration Pattern"));
+        vibBtn.setOnClickListener(v -> showVibPatternDialog());
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vlp.topMargin = dp(8);
+        box.addView(vibBtn, vlp);
+
+        MaterialButton voiceBtn = makePillOutlinedButton(tr("🗣️ टीटीएस वॉइस सुनकर जाँचें", "🗣️ Test TTS Voice & Tone"));
+        voiceBtn.setOnClickListener(v -> VoiceGuideManager.speakNow(this,
+                tr("चार्ज अलार्म नोटिफिकेशन और आवाज़ पूरी तरह सक्रिय है।",
+                   "ChargeAlarm notification sound and voice alert are active.")));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.topMargin = dp(8);
+        box.addView(voiceBtn, tlp);
+
+        new AlertDialog.Builder(this)
+                .setTitle(tr("नोटिफिकेशन और अलर्ट प्रेफरेंस", "Notification & Alert Preferences"))
+                .setView(box)
+                .setPositiveButton(tr("ठीक है", "Done"), null)
+                .show();
+    }
+
+    private void verifyDeviceSecurityAvailable() {
+        try {
+            BiometricManager bm = BiometricManager.from(this);
+            int res = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            if (res != BiometricManager.BIOMETRIC_SUCCESS) {
+                prefs.edit().putBoolean(Prefs.APP_LOCK_ENABLED, false).apply();
+                Toast.makeText(this,
+                        tr("कृपया पहले फोन की सेटिंग्स में PIN, पैटर्न या फिंगरप्रिंट लॉक सेट करें",
+                           "Please set a phone PIN, Pattern or Fingerprint lock first"),
+                        Toast.LENGTH_LONG).show();
+                recreate();
+            } else {
+                Toast.makeText(this,
+                        tr("ऐप लॉक व बायोमेट्रिक सुरक्षा चालू हो गई", "App Lock & Biometric Security enabled"),
+                        Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, tr("ऐप लॉक चालू किया गया", "App Lock enabled"), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void enforceAppLockIfNeeded() {
+        if (!prefs.getBoolean(Prefs.APP_LOCK_ENABLED, false) || sessionAppUnlocked) return;
+        try {
+            BiometricManager bm = BiometricManager.from(this);
+            int can = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            if (can != BiometricManager.BIOMETRIC_SUCCESS) {
+                sessionAppUnlocked = true;
+                return;
+            }
+            if (appLockOverlay == null) {
+                appLockOverlay = new LinearLayout(this);
+                appLockOverlay.setOrientation(LinearLayout.VERTICAL);
+                appLockOverlay.setGravity(Gravity.CENTER);
+                appLockOverlay.setBackgroundColor(bgMain);
+                appLockOverlay.setClickable(true);
+                appLockOverlay.setZ(dp(30));
+
+                TextView ico = new TextView(this);
+                ico.setText("🔐");
+                ico.setTextSize(42f);
+                ico.setGravity(Gravity.CENTER);
+                appLockOverlay.addView(ico);
+
+                TextView msg = new TextView(this);
+                msg.setText(tr("चार्ज अलार्म लॉक है\nसेटिंग्स और अलार्म की सुरक्षा के लिए अनलॉक करें",
+                        "ChargeAlarm is Locked\nAuthenticate to access settings & alarms"));
+                msg.setTextSize(15f);
+                msg.setTypeface(Typeface.DEFAULT_BOLD);
+                msg.setTextColor(textPrimary);
+                msg.setGravity(Gravity.CENTER);
+                msg.setPadding(dp(24), dp(12), dp(24), dp(18));
+                appLockOverlay.addView(msg);
+
+                MaterialButton unlockBtn = makePillOutlinedButton(tr("🔓 अनलॉक करें", "🔓 Unlock App"));
+                unlockBtn.setOnClickListener(v -> triggerAppUnlockPrompt());
+                appLockOverlay.addView(unlockBtn);
+
+                addContentView(appLockOverlay, new android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            appLockOverlay.setVisibility(View.VISIBLE);
+            triggerAppUnlockPrompt();
+        } catch (Exception e) {
+            sessionAppUnlocked = true;
+        }
+    }
+
+    private void triggerAppUnlockPrompt() {
+        try {
+            BiometricPrompt prompt = new BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            sessionAppUnlocked = true;
+                            if (appLockOverlay != null) appLockOverlay.setVisibility(View.GONE);
+                        }
+                    });
+            BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(tr("चार्ज अलार्म अनलॉक करें", "Unlock ChargeAlarm"))
+                    .setSubtitle(tr("फिंगरप्रिंट, पिन या पैटर्न का उपयोग करें", "Use Fingerprint, PIN or Pattern"))
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK
+                            | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                    .build();
+            prompt.authenticate(info);
+        } catch (Exception e) {
+            sessionAppUnlocked = true;
+            if (appLockOverlay != null) appLockOverlay.setVisibility(View.GONE);
+        }
     }
 
     private void openSettingsTab() {

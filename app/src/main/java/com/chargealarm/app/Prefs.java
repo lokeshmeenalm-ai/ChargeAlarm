@@ -66,6 +66,7 @@ public class Prefs {
     public static final String QUIET_AUTO_SYNC_DND = "quiet_auto_sync_dnd";
     public static final String LOCKSCREEN_WIDGET_ENABLED = "lockscreen_widget_enabled";
     public static final String DND_MAX_VOLUME = "dnd_max_volume";
+    public static final String APP_LOCK_ENABLED = "app_lock_enabled";
     public static final String LAST_UNPLUG_PCT = "last_unplug_pct";
     public static final String LAST_UNPLUG_TIME = "last_unplug_time";
     public static final String RISING_VOLUME = "rising_volume";
@@ -147,6 +148,7 @@ public class Prefs {
         if (!p.contains(QUIET_AUTO_SYNC_DND)) e.putBoolean(QUIET_AUTO_SYNC_DND, true);
         if (!p.contains(LOCKSCREEN_WIDGET_ENABLED)) e.putBoolean(LOCKSCREEN_WIDGET_ENABLED, true);
         if (!p.contains(DND_MAX_VOLUME)) e.putInt(DND_MAX_VOLUME, 25);
+        if (!p.contains(APP_LOCK_ENABLED)) e.putBoolean(APP_LOCK_ENABLED, false);
         if (!p.contains(RISING_VOLUME)) e.putBoolean(RISING_VOLUME, true);
         if (!p.contains(FLASHLIGHT_ENABLED)) e.putBoolean(FLASHLIGHT_ENABLED, false);
         if (!p.contains(AUTO_STOP_SECONDS)) e.putInt(AUTO_STOP_SECONDS, 120);
