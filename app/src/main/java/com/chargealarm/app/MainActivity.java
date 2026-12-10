@@ -113,6 +113,7 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout histChargingContainer, histAlertsContainer, alertsListBox;
     private TextView histSegChargingBtn, histSegAlertsBtn, alertsCountLabel;
     private int activeHistorySubTab = 0;
+    private Runnable activeSubPageCloseAction = null;
     private final ActivityResultLauncher<String> profilePhotoPicker =
             registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
                 if (uri != null) saveProfilePhotoFromUri(uri);
@@ -186,6 +187,22 @@ public class MainActivity extends AppCompatActivity {
         if (savedInstanceState != null) {
             currentTabId = savedInstanceState.getInt("active_tab_id", R.id.nav_monitor);
         }
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (activeSubPageCloseAction != null) {
+                    Runnable close = activeSubPageCloseAction;
+                    activeSubPageCloseAction = null;
+                    close.run();
+                } else if (currentTabId == R.id.nav_settings) {
+                    returnFromSettingsTab();
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                }
+            }
+        });
         Prefs.ensureDefaults(this);
         prefs = Prefs.get(this);
         isDark = Prefs.isDark(this);
@@ -391,6 +408,7 @@ public class MainActivity extends AppCompatActivity {
 
         nav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
+            if (activeSubPageCloseAction != null) activeSubPageCloseAction.run();
             currentTabId = id;
             if (id != R.id.nav_settings) lastMainTabId = id;
             View next = tabMonitor;
@@ -450,14 +468,14 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout col = new LinearLayout(this);
         col.setClipToPadding(false);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(12), dp(0), dp(12), dp(6));
+        col.setPadding(dp(12), dp(0), dp(12), dp(4));
         col.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        LinearLayout heroCard = addCard(col, dp(12), dp(8), dp(6));
+        LinearLayout heroCard = addCard(col, dp(10), dp(4), dp(4));
         heroCard.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout gaugeWrap = new LinearLayout(this);
         gaugeWrap.setGravity(Gravity.CENTER);
-        int gSize = DeviceCompat.isLowSpecDevice(this) ? dp(146) : dp(164);
+        int gSize = DeviceCompat.isLowSpecDevice(this) ? dp(116) : dp(132);
         gaugeWrap.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, gSize));
         gaugeView = new BatteryGaugeView(this);
@@ -466,7 +484,7 @@ public class MainActivity extends AppCompatActivity {
         heroCard.addView(gaugeWrap);
 
         // Dual ETA Row (Target % ETA + 100% Full Charge ETA)
-        LinearLayout dashCard = addCard(col, dp(10), dp(6), dp(5));
+        LinearLayout dashCard = addCard(col, dp(10), dp(4), dp(4));
         TextView dashTitle = new TextView(this);
         dashTitle.setText(tr("एक्टिव स्टेटस डैशबोर्ड", "Active Status Dashboard"));
         dashTitle.setTextSize(12f);
@@ -474,15 +492,15 @@ public class MainActivity extends AppCompatActivity {
         dashTitle.setTextColor(accentPrimary);
         dashCard.addView(dashTitle);
         activeDashSafety = new TextView(this);
-        activeDashSafety.setTextSize(10.5f); activeDashSafety.setTextColor(textPrimary);
+        activeDashSafety.setTextSize(10f); activeDashSafety.setTextColor(textPrimary);
         activeDashSafety.setPadding(0, dp(2), 0, 0);
         dashCard.addView(activeDashSafety);
         activeDashAlarms = new TextView(this);
-        activeDashAlarms.setTextSize(10.5f); activeDashAlarms.setTextColor(textPrimary);
+        activeDashAlarms.setTextSize(10f); activeDashAlarms.setTextColor(textPrimary);
         activeDashAlarms.setPadding(0, dp(1), 0, 0);
         dashCard.addView(activeDashAlarms);
         activeDashVoice = new TextView(this);
-        activeDashVoice.setTextSize(10.5f); activeDashVoice.setTextColor(textSub);
+        activeDashVoice.setTextSize(10f); activeDashVoice.setTextColor(textSub);
         activeDashVoice.setPadding(0, dp(1), 0, 0);
         dashCard.addView(activeDashVoice);
 
@@ -490,7 +508,7 @@ public class MainActivity extends AppCompatActivity {
         etaRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        elp.bottomMargin = dp(8);
+        elp.bottomMargin = dp(4);
         etaRow.setLayoutParams(elp);
 
         etaTargetLbl = new TextView(this); etaTargetVal = new TextView(this);
@@ -503,7 +521,7 @@ public class MainActivity extends AppCompatActivity {
         row1.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r1lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        r1lp.bottomMargin = dp(8);
+        r1lp.bottomMargin = dp(4);
         row1.setLayoutParams(r1lp);
 
         tempVal = new TextView(this); tempSub = new TextView(this);
@@ -516,7 +534,7 @@ public class MainActivity extends AppCompatActivity {
         row2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        r2lp.bottomMargin = dp(8);
+        r2lp.bottomMargin = dp(4);
         row2.setLayoutParams(r2lp);
 
         voltVal = new TextView(this); voltSub = new TextView(this);
@@ -524,7 +542,7 @@ public class MainActivity extends AppCompatActivity {
         row2.addView(makeTile(tr("वोल्टेज", "VOLTAGE"), voltVal, voltSub, dp(4), 0));
         row2.addView(makeTile(tr("हेल्थ", "HEALTH"), healthVal, healthSub, 0, dp(4)));
         col.addView(row2);
-        LinearLayout monAdv = addAdvancedDrawer(dashCard);
+        LinearLayout monAdv = addAdvancedDrawer(dashCard, true);
         addSwitchRow(monAdv, tr("वोल्टेज mV में दिखाएँ", "Show Voltage in mV"),
                 tr("4.20 V की बजाय सटीक 4200 mV रीडिंग दिखाएँ", "Display precise millivolt reading instead of Volts"),
                 Prefs.MONITOR_SHOW_MV, this::refreshStats);
@@ -535,7 +553,7 @@ public class MainActivity extends AppCompatActivity {
                 tr("चार्जिंग के दौरान लॉक स्क्रीन पर लाइव ग्राफ़ व स्टेटस दिखाएँ", "Show live charging graph & status on Lock Screen"),
                 Prefs.LOCKSCREEN_WIDGET_ENABLED, null);
 
-        LinearLayout targetCard = addCard(col, dp(16), dp(10), 0);
+        LinearLayout targetCard = addCard(col, dp(12), dp(5), 0);
         LinearLayout topTarget = new LinearLayout(this);
         topTarget.setOrientation(LinearLayout.HORIZONTAL);
         topTarget.setGravity(Gravity.CENTER_VERTICAL);
@@ -543,7 +561,7 @@ public class MainActivity extends AppCompatActivity {
         int curTarget = clamp(prefs.getInt(Prefs.TARGET_PERCENT, 80), 10, 100);
         targetLabel = new TextView(this);
         targetLabel.setText(tr("टारगेट: ", "Target: ") + curTarget + "%");
-        targetLabel.setTextSize(14.5f);
+        targetLabel.setTextSize(13.5f);
         targetLabel.setTypeface(Typeface.DEFAULT_BOLD);
         targetLabel.setTextColor(accentPrimary);
         topTarget.addView(targetLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -556,7 +574,7 @@ public class MainActivity extends AppCompatActivity {
             refreshStats();
         });
         targetCard.addView(targetSlider);
-        LinearLayout tgtAdv = addAdvancedDrawer(targetCard);
+        LinearLayout tgtAdv = addAdvancedDrawer(targetCard, true);
         LinearLayout fineRow = new LinearLayout(this);
         fineRow.setOrientation(LinearLayout.HORIZONTAL);
         fineRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1211,26 +1229,16 @@ public class MainActivity extends AppCompatActivity {
         adviceCard.addView(adviceText);
 
         LinearLayout histCard = addCard(histChargingContainer, dp(18), dp(16), dp(12));
-        LinearLayout histHead = new LinearLayout(this);
-        histHead.setOrientation(LinearLayout.HORIZONTAL);
-        histHead.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView hTitle = new TextView(this);
-        hTitle.setText(tr("पिछले चार्जिंग सेशन", "Recent Sessions"));
-        hTitle.setTextSize(16);
-        hTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        hTitle.setTextColor(textPrimary);
-        histHead.addView(hTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        MaterialButton clearBtn = new MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle);
-        clearBtn.setText(tr("क्लियर", "Clear"));
+        addCardHeader(histCard,
+                tr("पिछले चार्जिंग सेशन", "Recent Charging Sessions"),
+                tr("सभी पुराने चार्जिंग सेशन का पूरा रिकॉर्ड और क्लियर विकल्प", "Full log of past charging sessions"));
+        MaterialButton clearBtn = makePillOutlinedButton(tr("🗑️ सेशन हिस्ट्री साफ़ करें", "🗑️ Clear Session History"));
         clearBtn.setTextColor(ACCENT_RED);
         clearBtn.setOnClickListener(v -> {
             new ChargeHistoryStore(this).clear();
             renderHistory();
         });
-        histHead.addView(clearBtn);
-        histCard.addView(histHead);
+        histCard.addView(clearBtn);
 
         historyContainer = new LinearLayout(this);
         historyContainer.setOrientation(LinearLayout.VERTICAL);
@@ -2007,10 +2015,10 @@ public class MainActivity extends AppCompatActivity {
     private View makeTile(String label, TextView valTv, TextView subTv, int rightMargin, int leftMargin) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(14), dp(9), dp(14), dp(9));
+        box.setPadding(dp(12), dp(6), dp(12), dp(6));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgCard);
-        bg.setCornerRadius(dp(22));
+        bg.setCornerRadius(dp(18));
         bg.setStroke(dp(1), strokeClr);
         box.setBackground(bg);
 
@@ -2027,14 +2035,14 @@ public class MainActivity extends AppCompatActivity {
         box.addView(lbl);
 
         valTv.setText("--");
-        valTv.setTextSize(16);
+        valTv.setTextSize(14.5f);
         valTv.setTypeface(Typeface.DEFAULT_BOLD);
         valTv.setTextColor(textPrimary);
         valTv.setPadding(0, dp(2), 0, dp(1));
         box.addView(valTv);
 
         subTv.setText("");
-        subTv.setTextSize(11);
+        subTv.setTextSize(10f);
         subTv.setTextColor(accentPrimary);
         box.addView(subTv);
         return box;
@@ -2357,6 +2365,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openSettingsTab() {
+        if (activeSubPageCloseAction != null) activeSubPageCloseAction.run();
         currentTabId = R.id.nav_settings;
         if (tabMonitor != null) tabMonitor.setVisibility(View.GONE);
         if (tabAlarms != null) tabAlarms.setVisibility(View.GONE);
@@ -2498,19 +2507,23 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private LinearLayout addAdvancedDrawer(LinearLayout parentCard) {
+        return addAdvancedDrawer(parentCard, false);
+    }
+
+    private LinearLayout addAdvancedDrawer(LinearLayout parentCard, boolean compact) {
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        wlp.topMargin = dp(8);
+        wlp.topMargin = compact ? dp(3) : dp(12);
 
         TextView toggle = new TextView(this);
         toggle.setText(tr("⚙️ एडवांस सेटिंग्स  ▾", "⚙️ Advanced Settings  ▾"));
-        toggle.setTextSize(12f);
+        toggle.setTextSize(compact ? 10.5f : 13f);
         toggle.setTypeface(Typeface.DEFAULT_BOLD);
         toggle.setTextColor(accentPrimary);
         toggle.setGravity(Gravity.CENTER_VERTICAL);
-        toggle.setPadding(dp(12), dp(8), dp(12), dp(8));
+        toggle.setPadding(dp(12), compact ? dp(4) : dp(10), dp(12), compact ? dp(4) : dp(10));
         GradientDrawable tbg = new GradientDrawable();
         tbg.setColor(bgTile);
         tbg.setCornerRadius(dp(14));
@@ -2520,7 +2533,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setVisibility(View.GONE);
-        content.setPadding(dp(10), dp(10), dp(10), dp(8));
+        content.setPadding(dp(12), dp(10), dp(12), dp(10));
         GradientDrawable cbg = new GradientDrawable();
         cbg.setColor(bgTile);
         cbg.setCornerRadius(dp(16));
@@ -2540,6 +2553,20 @@ public class MainActivity extends AppCompatActivity {
             toggle.setText(open
                     ? tr("⚙️ एडवांस सेटिंग्स  ▴", "⚙️ Advanced Settings  ▴")
                     : tr("⚙️ एडवांस सेटिंग्स  ▾", "⚙️ Advanced Settings  ▾"));
+            int animMs = DeviceCompat.tabAnimDurationMs(this);
+            if (open && animMs > 0) {
+                content.setAlpha(0f);
+                content.setTranslationY(-dp(6));
+                content.animate()
+                        .alpha(1f)
+                        .translationY(0f)
+                        .setDuration(animMs)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                        .start();
+            } else {
+                content.setAlpha(1f);
+                content.setTranslationY(0f);
+            }
         });
 
         wrap.addView(toggle, new LinearLayout.LayoutParams(
@@ -2844,19 +2871,139 @@ public class MainActivity extends AppCompatActivity {
         return null;
     }
 
+    private String extractCardTitle(View headerView) {
+        if (headerView instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) headerView;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                View c = vg.getChildAt(i);
+                if (c instanceof android.view.ViewGroup) {
+                    String inner = extractCardTitle(c);
+                    if (!inner.isEmpty()) return inner;
+                } else if (c instanceof TextView && !"CARD_ARROW".equals(c.getTag())) {
+                    CharSequence cs = ((TextView) c).getText();
+                    if (cs != null && cs.length() > 0) return cs.toString();
+                }
+            }
+        }
+        return "";
+    }
+
+    private void scrollParentToTop(View view) {
+        android.view.ViewParent p = view.getParent();
+        while (p != null) {
+            if (p instanceof ScrollView) {
+                ((ScrollView) p).scrollTo(0, 0);
+                return;
+            }
+            p = p.getParent();
+        }
+    }
+
     private void applyCollapsibleLayout(LinearLayout container, int defaultExpandedCount) {
         if (container == null) return;
-        int collapsibleIdx = 0;
-        for (int i = 0; i < container.getChildCount(); i++) {
-            View child = container.getChildAt(i);
+
+        LinearLayout subPageBar = new LinearLayout(this);
+        subPageBar.setOrientation(LinearLayout.HORIZONTAL);
+        subPageBar.setGravity(Gravity.CENTER_VERTICAL);
+        subPageBar.setPadding(dp(2), dp(4), dp(2), dp(8));
+        subPageBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams spbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        spbLp.bottomMargin = dp(8);
+
+        TextView backChip = makeQuickChip(tr("← वापस", "← Back"), v -> {});
+        backChip.setTextSize(13f);
+        backChip.setPadding(dp(14), dp(8), dp(14), dp(8));
+        subPageBar.addView(backChip);
+
+        TextView subPageTitle = new TextView(this);
+        subPageTitle.setTextSize(16.5f);
+        subPageTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        subPageTitle.setTextColor(textPrimary);
+        subPageTitle.setPadding(dp(10), 0, dp(4), 0);
+        subPageBar.addView(subPageTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        container.addView(subPageBar, 0, spbLp);
+
+        final java.util.List<View> allOriginalChildren = new java.util.ArrayList<>();
+        for (int i = 1; i < container.getChildCount(); i++) {
+            allOriginalChildren.add(container.getChildAt(i));
+        }
+
+        final View[] openedChildRef = new View[]{null};
+        final View[] openedBodyRef = new View[]{null};
+        final View[] openedArrowRef = new View[]{null};
+        final View[] openedHeaderRef = new View[]{null};
+        final java.util.Map<View, Integer> savedVisibilities = new java.util.HashMap<>();
+
+        final Runnable closeSubPage = () -> {
+            if (openedChildRef[0] == null) return;
+            subPageBar.setVisibility(View.GONE);
+            if (openedBodyRef[0] != null) openedBodyRef[0].setVisibility(View.GONE);
+            if (openedArrowRef[0] != null) openedArrowRef[0].setVisibility(View.VISIBLE);
+            if (openedHeaderRef[0] != null) openedHeaderRef[0].setVisibility(View.VISIBLE);
+            for (View sib : allOriginalChildren) {
+                Integer prevVis = savedVisibilities.get(sib);
+                sib.setVisibility(prevVis != null ? prevVis : View.VISIBLE);
+            }
+            openedChildRef[0] = null;
+            openedBodyRef[0] = null;
+            openedArrowRef[0] = null;
+            openedHeaderRef[0] = null;
+            savedVisibilities.clear();
+            activeSubPageCloseAction = null;
+            scrollParentToTop(container);
+
+            int animMs = DeviceCompat.tabAnimDurationMs(this);
+            if (animMs > 0) {
+                container.setAlpha(0f);
+                container.setTranslationX(-dp(18));
+                container.animate()
+                        .alpha(1f)
+                        .translationX(0f)
+                        .setDuration(animMs)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                        .start();
+            } else {
+                container.setAlpha(1f);
+                container.setTranslationX(0f);
+            }
+        };
+
+        backChip.setOnClickListener(v -> closeSubPage.run());
+
+        for (View child : allOriginalChildren) {
             LinearLayout card = findCollapsibleInner(child);
             if (card == null) continue;
 
+            card.setPadding(dp(16), dp(14), dp(16), dp(14));
+            if (child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                ((LinearLayout.LayoutParams) child.getLayoutParams()).bottomMargin = dp(10);
+            }
+
             View first = card.getChildAt(0);
+            first.setPadding(dp(2), dp(6), dp(2), dp(6));
+            String sectionTitle = extractCardTitle(first);
+
+            if (first instanceof android.view.ViewGroup && ((android.view.ViewGroup) first).getChildCount() > 0) {
+                View textCol = ((android.view.ViewGroup) first).getChildAt(0);
+                if (textCol instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup tcg = (android.view.ViewGroup) textCol;
+                    if (tcg.getChildCount() > 0 && tcg.getChildAt(0) instanceof TextView) {
+                        ((TextView) tcg.getChildAt(0)).setTextSize(15.5f);
+                    }
+                    if (tcg.getChildCount() > 1 && tcg.getChildAt(1) instanceof TextView) {
+                        TextView subTv = (TextView) tcg.getChildAt(1);
+                        subTv.setTextSize(12f);
+                        subTv.setPadding(0, dp(3), 0, 0);
+                    }
+                }
+            }
+
             View arrowView = first.findViewWithTag("CARD_ARROW");
             LinearLayout bodyBox = new LinearLayout(this);
             bodyBox.setOrientation(LinearLayout.VERTICAL);
-            bodyBox.setPadding(0, dp(6), 0, 0);
+            bodyBox.setPadding(0, dp(4), 0, dp(4));
 
             java.util.List<View> toMove = new java.util.ArrayList<>();
             java.util.List<android.view.ViewGroup.LayoutParams> lps = new java.util.ArrayList<>();
@@ -2873,30 +3020,62 @@ public class MainActivity extends AppCompatActivity {
                 else bodyBox.addView(toMove.get(k));
             }
 
-            boolean expanded = collapsibleIdx < defaultExpandedCount;
-            collapsibleIdx++;
-            bodyBox.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            bodyBox.setVisibility(View.GONE);
             card.addView(bodyBox, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
             if (arrowView instanceof TextView) {
                 arrowView.setVisibility(View.VISIBLE);
-                ((TextView) arrowView).setText(expanded ? "▲" : "▼");
+                ((TextView) arrowView).setText("›");
+                ((TextView) arrowView).setTextSize(22f);
+                ((TextView) arrowView).setPadding(dp(12), dp(2), dp(4), dp(2));
             }
+
+            View.OnClickListener openSubPage = v -> {
+                if (openedChildRef[0] == child) return;
+                if (activeSubPageCloseAction != null) {
+                    activeSubPageCloseAction.run();
+                }
+                savedVisibilities.clear();
+                for (View sib : allOriginalChildren) {
+                    savedVisibilities.put(sib, sib.getVisibility());
+                    if (sib != child) sib.setVisibility(View.GONE);
+                }
+                child.setVisibility(View.VISIBLE);
+                first.setVisibility(View.GONE);
+                if (arrowView != null) arrowView.setVisibility(View.GONE);
+                bodyBox.setVisibility(View.VISIBLE);
+                subPageTitle.setText(sectionTitle.isEmpty() ? tr("सेटिंग्स", "Settings") : sectionTitle);
+                subPageBar.setVisibility(View.VISIBLE);
+
+                openedChildRef[0] = child;
+                openedBodyRef[0] = bodyBox;
+                openedArrowRef[0] = arrowView;
+                openedHeaderRef[0] = first;
+                activeSubPageCloseAction = closeSubPage;
+                scrollParentToTop(container);
+
+                int animMs = DeviceCompat.tabAnimDurationMs(this);
+                if (animMs > 0) {
+                    container.setAlpha(0f);
+                    container.setTranslationX(dp(26));
+                    container.animate()
+                            .alpha(1f)
+                            .translationX(0f)
+                            .setDuration(animMs + 30)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                            .start();
+                } else {
+                    container.setAlpha(1f);
+                    container.setTranslationX(0f);
+                }
+            };
+
             first.setClickable(true);
             first.setFocusable(true);
-            first.setOnClickListener(v -> {
-                try {
-                    if (DeviceCompat.isSafeForTransitions(this)) {
-                        android.transition.TransitionManager.beginDelayedTransition(container);
-                    }
-                } catch (Exception ignored) {}
-                boolean nowOpen = bodyBox.getVisibility() != View.VISIBLE;
-                bodyBox.setVisibility(nowOpen ? View.VISIBLE : View.GONE);
-                if (arrowView instanceof TextView) {
-                    ((TextView) arrowView).setText(nowOpen ? "▲" : "▼");
-                }
-            });
+            first.setOnClickListener(openSubPage);
+            child.setClickable(true);
+            child.setOnClickListener(openSubPage);
         }
     }
 
