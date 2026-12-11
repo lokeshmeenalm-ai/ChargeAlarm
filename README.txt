@@ -23,3 +23,4 @@ v19.0: Upgraded Google Drive + Local Backup/Restore & File Manager, Zero-RAM Aut
 v20.0: 100% Zero-Scroll Monitor tab default fit, Android Settings-style Full-Screen sub-page navigation with Back button & system Back support across all tabs, balanced larger category cards, and smooth slide-fade animations.
 v21.0: Target slider Lock/Unlock, dedicated Home 'Test' button with Dynamic Test Center, uniform Material 3 vector icons across all sections, new Zero-RAM Advanced Settings, and critical Voltage (mV/V) & Battery Health stabilization fixes. (verified)
 v22.0 - Universal Hold-to-Unlock Sliders, Smart Screen-Off App Lock, Voltage & Back Bar Fix, 32/64-bit + 16KB Alignment
+v23.0 - Scroll Preservation, Sticky Sub-Headers, Theme/Language State Preservation, Duplicate & Blank-Space Fix, Material 3 Vector Icons
