@@ -55,7 +55,7 @@ dup_save = """    @Override
             outState.putString("nav_saved_sub_key", savedSubSectionKey);
             outState.putInt("nav_saved_sub_scroll_y", savedSubPageScrollY);
         }
-            super.onSaveInstanceState(outState);
+        super.onSaveInstanceState(outState);
     }
 
 """
