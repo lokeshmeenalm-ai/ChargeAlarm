@@ -192,14 +192,26 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
+        captureNavStateForRecreate();
         super.onSaveInstanceState(outState);
-        outState.putInt("active_tab_id", currentTabId);
+        outState.putInt("active_tab_id", savedTabId);
+        outState.putInt("nav_saved_tab_id", savedTabId);
+        if (savedSubSectionKey != null) {
+            outState.putString("nav_saved_sub_key", savedSubSectionKey);
+            outState.putInt("nav_saved_sub_scroll_y", savedSubPageScrollY);
+        }
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         if (savedInstanceState != null) {
-            currentTabId = savedInstanceState.getInt("active_tab_id", R.id.nav_monitor);
+            savedTabId = savedInstanceState.getInt("nav_saved_tab_id",
+                    savedInstanceState.getInt("active_tab_id", savedTabId));
+            currentTabId = savedTabId;
+            if (savedInstanceState.containsKey("nav_saved_sub_key")) {
+                savedSubSectionKey = savedInstanceState.getString("nav_saved_sub_key", savedSubSectionKey);
+                savedSubPageScrollY = savedInstanceState.getInt("nav_saved_sub_scroll_y", savedSubPageScrollY);
+            }
         }
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
@@ -458,13 +470,7 @@ public class MainActivity extends AppCompatActivity {
         });
         shell.addView(nav, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        if (savedInstanceState != null) {
-            savedTabId = savedInstanceState.getInt("nav_saved_tab_id", savedTabId);
-            if (savedInstanceState.containsKey("nav_saved_sub_key")) {
-                savedSubSectionKey = savedInstanceState.getString("nav_saved_sub_key", savedSubSectionKey);
-                savedSubPageScrollY = savedInstanceState.getInt("nav_saved_sub_scroll_y", savedSubPageScrollY);
-            }
-        }
+        
         currentTabId = savedTabId;
 
         ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
@@ -4273,16 +4279,7 @@ public class MainActivity extends AppCompatActivity {
         recreatePreservingState();
     }
 
-    @Override
-    protected void onSaveInstanceState(Bundle outState) {
-        captureNavStateForRecreate();
-        outState.putInt("nav_saved_tab_id", savedTabId);
-        if (savedSubSectionKey != null) {
-            outState.putString("nav_saved_sub_key", savedSubSectionKey);
-            outState.putInt("nav_saved_sub_scroll_y", savedSubPageScrollY);
-        }
-        super.onSaveInstanceState(outState);
-    }
+    
 
     private void setLeadingIcon(TextView tv, int drawableRes, int sizeDp, int tintColor) {
         try {
