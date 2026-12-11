@@ -25,3 +25,4 @@ v21.0: Target slider Lock/Unlock, dedicated Home 'Test' button with Dynamic Test
 v22.0 - Universal Hold-to-Unlock Sliders, Smart Screen-Off App Lock, Voltage & Back Bar Fix, 32/64-bit + 16KB Alignment
 v23.0 - Scroll Preservation, Sticky Sub-Headers, Theme/Language State Preservation, Duplicate & Blank-Space Fix, Material 3 Vector Icons
 v23.0 (build fix) - verified clean compile
+v23.1 - Fix Theme/Language recreate crash
