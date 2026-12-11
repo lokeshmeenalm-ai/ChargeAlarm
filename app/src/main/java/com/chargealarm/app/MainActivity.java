@@ -4276,7 +4276,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void recreatePreservingState() {
         captureNavStateForRecreate();
-        recreatePreservingState();
+        super.recreate();
     }
 
     
