@@ -118,6 +118,12 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout testCenterRoot;
     private ScrollView testCenterScroll;
     private ScrollView monitorMainScroll;
+    private FrameLayout rootHostFrame;
+    private LinearLayout searchOverlay;
+    private EditText searchInputBox;
+    private LinearLayout searchResultsCol;
+    private LinearLayout searchQuickChipsCol;
+    private final java.util.List<SettingsSearchEngine.SearchEntry> searchIndex = new java.util.ArrayList<>();
     private LinearLayout appLockOverlay;
     private TextView monitorGreetingBanner;
     private LinearLayout monitorProfileBar;
@@ -216,6 +222,10 @@ public class MainActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (searchOverlay != null && searchOverlay.getVisibility() == View.VISIBLE) {
+                    closeSearchOverlay();
+                    return;
+                }
                 if (activeSubPageCloseAction != null) {
                     Runnable close = activeSubPageCloseAction;
                     activeSubPageCloseAction = null;
@@ -373,6 +383,21 @@ public class MainActivity extends AppCompatActivity {
 
         statusPill = null;
 
+        ImageView topSearchBtn = new ImageView(this);
+        topSearchBtn.setImageResource(R.drawable.ic_ui_search);
+        topSearchBtn.setColorFilter(textPrimary);
+        topSearchBtn.setPadding(dp(9), dp(9), dp(9), dp(9));
+        topSearchBtn.setContentDescription(tr("सेटिंग्स खोजें", "Search Settings"));
+        GradientDrawable tsBg = new GradientDrawable();
+        tsBg.setShape(GradientDrawable.OVAL);
+        tsBg.setColor(bgCard);
+        tsBg.setStroke(dp(1), strokeClr);
+        topSearchBtn.setBackground(tsBg);
+        topSearchBtn.setOnClickListener(v -> openSearchOverlay());
+        LinearLayout.LayoutParams tsLp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        tsLp.leftMargin = dp(8);
+        topBar.addView(topSearchBtn, tsLp);
+
         topProfileAvatar = createCircularAvatarView(dp(38));
         topProfileAvatar.setContentDescription(tr("प्रोफ़ाइल और सभी सेटिंग्स", "Profile & All Settings"));
         topProfileAvatar.setOnClickListener(v -> {
@@ -477,10 +502,20 @@ public class MainActivity extends AppCompatActivity {
             Insets sb = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             topBar.setPadding(dp(20), dp(12) + sb.top, dp(20), dp(8));
             nav.setPadding(0, 0, 0, sb.bottom);
+            if (searchOverlay != null) {
+                searchOverlay.setPadding(0, sb.top, 0, sb.bottom);
+            }
             return insets;
         });
 
-        setContentView(shell);
+        rootHostFrame = new FrameLayout(this);
+        rootHostFrame.addView(shell, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        buildSearchOverlay();
+        rootHostFrame.addView(searchOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        indexAllSettings();
+        setContentView(rootHostFrame);
 
         restoringStateOnCreate = true;
         try {
@@ -683,6 +718,7 @@ public class MainActivity extends AppCompatActivity {
                 Prefs.PRE_TARGET_NOTIFY, null);
 
         attachHoldToUnlock(targetLockBtn, targetSlider, Prefs.TARGET_SLIDER_LOCKED, true, minus1, plus1);
+        targetCard.setTag(new String[]{"SEARCH_ITEM", tr("टारगेट चार्ज % स्लाइडर", "Target Charge % Slider"), tr("बैटरी चार्ज अलार्म लक्ष्य प्रतिशत सेट करें", "Set target battery charge alarm percentage"), Prefs.TARGET_PERCENT});
 
         // Dedicated Home Screen 'टेस्ट करें / Test' Button
         LinearLayout testHomeBtn = new LinearLayout(this);
@@ -2277,6 +2313,7 @@ public class MainActivity extends AppCompatActivity {
             if (onToggle != null) onToggle.run();
         });
         row.addView(sw);
+        row.setTag(new String[]{"SEARCH_ITEM", title, sub != null ? sub : "", key != null ? key : ""});
         parent.addView(row);
     }
 
@@ -2464,6 +2501,7 @@ public class MainActivity extends AppCompatActivity {
             prefs.edit().putInt(key, val).apply();
         });
         parent.addView(slider);
+        row.setTag(new String[]{"SEARCH_ITEM", label, tr("स्लाइडर सेटिंग", "Slider setting"), key != null ? key : ""});
         attachHoldToUnlock(lockPill, slider, null, false);
     }
 
@@ -2813,6 +2851,7 @@ public class MainActivity extends AppCompatActivity {
             valTv.setText(v + "%");
             prefs.edit().putInt(prefKey, v).apply();
         });
+        row.setTag(new String[]{"SEARCH_ITEM", title, tr("प्रतिशत सीमा स्लाइडर", "Percentage slider"), prefKey != null ? prefKey : ""});
         parent.addView(slider);
         attachHoldToUnlock(lockPill, slider, null, false);
     }
@@ -2932,6 +2971,8 @@ public class MainActivity extends AppCompatActivity {
 
         wrap.addView(toggle, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        content.setTag(toggle);
+        wrap.setTag("SEARCH_ADV_WRAP");
         wrap.addView(content, clp);
         parentCard.addView(wrap, wlp);
         return content;
@@ -2981,6 +3022,7 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
         });
+        row.setTag(new String[]{"SEARCH_ITEM", title, tr("मान स्लाइडर", "Value slider"), prefKey != null ? prefKey : ""});
         parent.addView(slider);
         attachHoldToUnlock(lockPill, slider, null, false);
     }
@@ -3434,6 +3476,7 @@ public class MainActivity extends AppCompatActivity {
             valTv.setText(v + "%");
             prefs.edit().putInt(prefKey, v).apply();
         });
+        row.setTag(new String[]{"SEARCH_ITEM", title, tr("प्रतिशत स्लाइडर", "Percent slider"), prefKey != null ? prefKey : ""});
         parent.addView(slider);
         attachHoldToUnlock(lockPill, slider, null, false);
     }
@@ -3697,6 +3740,7 @@ public class MainActivity extends AppCompatActivity {
                 }
             };
 
+            card.setTag(sectionKey);
             subSectionOpeners.put(sectionKey, () -> openAction.run(false));
 
             View.OnClickListener openSubPage = v -> openAction.run(true);
@@ -4542,4 +4586,349 @@ public class MainActivity extends AppCompatActivity {
             startActivity(i);
         } catch (Exception ignored) {}
     }
+
+    // =========================================================================
+    // UNIVERSAL CROSS-LANGUAGE SETTINGS SEARCH (v24.0)
+    // =========================================================================
+    private void buildSearchOverlay() {
+        searchOverlay = new LinearLayout(this);
+        searchOverlay.setOrientation(LinearLayout.VERTICAL);
+        searchOverlay.setBackgroundColor(bgMain);
+        searchOverlay.setVisibility(View.GONE);
+        searchOverlay.setClickable(true);
+        searchOverlay.setZ(dp(40));
+
+        LinearLayout searchBar = new LinearLayout(this);
+        searchBar.setOrientation(LinearLayout.HORIZONTAL);
+        searchBar.setGravity(Gravity.CENTER_VERTICAL);
+        searchBar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        GradientDrawable sbBg = new GradientDrawable();
+        sbBg.setColor(bgCard);
+        sbBg.setCornerRadius(dp(24));
+        sbBg.setStroke(dp(1), strokeClr);
+        searchBar.setBackground(sbBg);
+        LinearLayout.LayoutParams sbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        sbLp.setMargins(dp(14), dp(10), dp(14), dp(8));
+
+        ImageView backBtn = new ImageView(this);
+        backBtn.setImageResource(R.drawable.ic_ui_back);
+        backBtn.setColorFilter(textPrimary);
+        backBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        backBtn.setOnClickListener(v -> closeSearchOverlay());
+        searchBar.addView(backBtn, new LinearLayout.LayoutParams(dp(38), dp(38)));
+
+        searchInputBox = new EditText(this);
+        searchInputBox.setHint(tr("सेटिंग्स खोजें (हिंदी, English या Hinglish)...",
+                "Search settings (English, Hindi or Hinglish)..."));
+        searchInputBox.setHintTextColor(textSub);
+        searchInputBox.setTextColor(textPrimary);
+        searchInputBox.setTextSize(14.5f);
+        searchInputBox.setBackground(null);
+        searchInputBox.setSingleLine(true);
+        searchInputBox.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        searchInputBox.setPadding(dp(6), dp(6), dp(6), dp(6));
+        searchBar.addView(searchInputBox, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageView clearBtn = new ImageView(this);
+        clearBtn.setImageResource(R.drawable.ic_ui_close);
+        clearBtn.setColorFilter(textSub);
+        clearBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
+        clearBtn.setVisibility(View.GONE);
+        clearBtn.setOnClickListener(v -> searchInputBox.setText(""));
+        searchBar.addView(clearBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+
+        searchOverlay.addView(searchBar, sbLp);
+
+        ScrollView sv = new ScrollView(this);
+        sv.setClipToPadding(false);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(14), dp(4), dp(14), dp(28));
+
+        searchQuickChipsCol = new LinearLayout(this);
+        searchQuickChipsCol.setOrientation(LinearLayout.VERTICAL);
+        TextView qTitle = new TextView(this);
+        qTitle.setText(tr("त्वरित सुझाव (Quick Suggestions)", "Quick Suggestions"));
+        qTitle.setTextSize(12f);
+        qTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        qTitle.setTextColor(textSub);
+        qTitle.setPadding(dp(4), dp(4), dp(4), dp(8));
+        searchQuickChipsCol.addView(qTitle);
+
+        String[][] quickItems = new String[][]{
+                {tr("टारगेट", "Target"), "target"},
+                {tr("वॉल्यूम / आवाज़", "Volume"), "volume"},
+                {"DND", "dnd"},
+                {tr("ऐप लॉक", "App Lock"), "app lock"},
+                {tr("थीम / डार्क मोड", "Theme"), "theme"},
+                {tr("कॉल साइलेंट", "Call Silent"), "call"},
+                {tr("बैकअप / Drive", "Backup"), "backup"},
+                {tr("ओवरहीट / तापमान", "Temperature"), "heat"},
+                {tr("एंटी-थेफ्ट / सेल्फी", "Anti-Theft"), "theft"},
+        };
+
+        LinearLayout chipRow = null;
+        for (int i = 0; i < quickItems.length; i++) {
+            if (i % 3 == 0) {
+                chipRow = new LinearLayout(this);
+                chipRow.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams crLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                crLp.bottomMargin = dp(8);
+                searchQuickChipsCol.addView(chipRow, crLp);
+            }
+            final String qWord = quickItems[i][1];
+            TextView chip = makeQuickChip(quickItems[i][0], v -> {
+                searchInputBox.setText(qWord);
+                searchInputBox.setSelection(qWord.length());
+            });
+            chip.setTextSize(12f);
+            chip.setPadding(dp(12), dp(8), dp(12), dp(8));
+            chipRow.addView(chip);
+        }
+        body.addView(searchQuickChipsCol);
+
+        searchResultsCol = new LinearLayout(this);
+        searchResultsCol.setOrientation(LinearLayout.VERTICAL);
+        body.addView(searchResultsCol);
+
+        sv.addView(body);
+        searchOverlay.addView(sv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        searchInputBox.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                String q = s != null ? s.toString() : "";
+                clearBtn.setVisibility(q.trim().isEmpty() ? View.GONE : View.VISIBLE);
+                renderSearchResults(q);
+            }
+        });
+    }
+
+    private void openSearchOverlay() {
+        if (searchOverlay == null) return;
+        searchOverlay.setVisibility(View.VISIBLE);
+        searchOverlay.setAlpha(0f);
+        searchOverlay.animate().alpha(1f).setDuration(140).start();
+        renderSearchResults(searchInputBox != null ? searchInputBox.getText().toString() : "");
+        if (searchInputBox != null) {
+            searchInputBox.requestFocus();
+            searchInputBox.postDelayed(() -> {
+                try {
+                    android.view.inputmethod.InputMethodManager imm =
+                            (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showSoftInput(searchInputBox, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                } catch (Throwable ignored) {}
+            }, 60);
+        }
+    }
+
+    private void closeSearchOverlay() {
+        if (searchOverlay == null) return;
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null && searchInputBox != null) {
+                imm.hideSoftInputFromWindow(searchInputBox.getWindowToken(), 0);
+            }
+        } catch (Throwable ignored) {}
+        searchOverlay.setVisibility(View.GONE);
+    }
+
+    private void renderSearchResults(String rawQuery) {
+        if (searchResultsCol == null || searchQuickChipsCol == null) return;
+        searchResultsCol.removeAllViews();
+        String q = rawQuery != null ? rawQuery.trim() : "";
+        if (q.isEmpty()) {
+            searchQuickChipsCol.setVisibility(View.VISIBLE);
+            return;
+        }
+        searchQuickChipsCol.setVisibility(View.GONE);
+        java.util.List<SettingsSearchEngine.SearchEntry> matches = SettingsSearchEngine.search(searchIndex, q);
+        if (matches.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(tr("कोई सेटिंग नहीं मिली — कोई अन्य शब्द या आसान कीवर्ड लिखकर देखें",
+                    "No matching settings found — try another keyword"));
+            empty.setTextSize(13.5f);
+            empty.setTextColor(textSub);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(16), dp(36), dp(16), dp(16));
+            searchResultsCol.addView(empty);
+            return;
+        }
+        for (SettingsSearchEngine.SearchEntry entry : matches) {
+            LinearLayout card = addCard(searchResultsCol, dp(14), dp(12), dp(10));
+            TextView pathTv = new TextView(this);
+            pathTv.setText(entry.breadcrumb);
+            pathTv.setTextSize(10.5f);
+            pathTv.setTypeface(Typeface.DEFAULT_BOLD);
+            pathTv.setTextColor(accentPrimary);
+            card.addView(pathTv);
+
+            TextView titleTv = new TextView(this);
+            titleTv.setText(entry.title);
+            titleTv.setTextSize(15f);
+            titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+            titleTv.setTextColor(textPrimary);
+            titleTv.setPadding(0, dp(2), 0, 0);
+            card.addView(titleTv);
+
+            if (entry.subtitle != null && !entry.subtitle.isEmpty()) {
+                TextView subTv = new TextView(this);
+                subTv.setText(entry.subtitle);
+                subTv.setTextSize(12f);
+                subTv.setTextColor(textSub);
+                subTv.setPadding(0, dp(2), 0, 0);
+                card.addView(subTv);
+            }
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setOnClickListener(v -> jumpToSearchEntry(entry));
+        }
+    }
+
+    private void jumpToSearchEntry(SettingsSearchEngine.SearchEntry entry) {
+        closeSearchOverlay();
+        if (entry.tabId == R.id.nav_settings) {
+            if (currentTabId != R.id.nav_settings) openSettingsTab();
+        } else if (bottomNavView != null && currentTabId != entry.tabId) {
+            bottomNavView.setSelectedItemId(entry.tabId);
+        }
+        if (entry.subSectionKey != null) {
+            Runnable opener = subSectionOpeners.get(entry.subSectionKey);
+            if (opener != null) opener.run();
+        } else if (activeSubPageCloseAction != null) {
+            activeSubPageCloseAction.run();
+        }
+        if (entry.advContent != null && entry.advContent.getVisibility() != View.VISIBLE) {
+            entry.advContent.setVisibility(View.VISIBLE);
+            if (entry.advToggle != null) {
+                entry.advToggle.setText(tr("एडवांस सेटिंग्स  ▴", "Advanced Settings  ▴"));
+            }
+        }
+        final ScrollView sv = tabScrollViews.get(entry.tabId);
+        if (sv != null && entry.targetView != null) {
+            sv.postDelayed(() -> {
+                try {
+                    android.graphics.Rect rect = new android.graphics.Rect();
+                    entry.targetView.getDrawingRect(rect);
+                    sv.offsetDescendantRectToMyCoords(entry.targetView, rect);
+                    int targetY = Math.max(0, rect.top - dp(40));
+                    sv.smoothScrollTo(0, targetY);
+                    highlightTargetView(entry.targetView);
+                } catch (Throwable ignored) {}
+            }, 140);
+        }
+    }
+
+    private void highlightTargetView(View target) {
+        if (target == null) return;
+        try {
+            final android.graphics.drawable.Drawable origBg = target.getBackground();
+            GradientDrawable glow = new GradientDrawable();
+            glow.setCornerRadius(dp(14));
+            glow.setColor(primaryContainer);
+            glow.setStroke(dp(2), accentPrimary);
+            target.setBackground(glow);
+            target.postDelayed(() -> {
+                try {
+                    target.setBackground(origBg);
+                } catch (Throwable ignored) {}
+            }, 1600);
+        } catch (Throwable ignored) {}
+    }
+
+    private void indexAllSettings() {
+        searchIndex.clear();
+        indexTabTree(tabMonitor, R.id.nav_monitor, tr("मॉनिटर", "Monitor"));
+        indexTabTree(tabAlarms, R.id.nav_alarms, tr("अलार्म", "Alarms"));
+        indexTabTree(tabSafety, R.id.nav_safety, tr("सुरक्षा", "Safety"));
+        indexTabTree(tabHistory, R.id.nav_history, tr("हिस्ट्री", "History"));
+        indexTabTree(tabSettings, R.id.nav_settings, tr("प्रोफ़ाइल और सेटिंग्स", "Profile & Settings"));
+    }
+
+    private void indexTabTree(View root, int tabId, String tabName) {
+        if (root == null) return;
+        walkAndIndex(root, tabId, tabName, null, null, null, null);
+    }
+
+    private void walkAndIndex(View v, int tabId, String tabName, String subSecKey, String subSecTitle,
+                              LinearLayout advContent, TextView advToggle) {
+        if (v == null) return;
+
+        String curSubKey = subSecKey;
+        String curSubTitle = subSecTitle;
+        LinearLayout cardInner = findCollapsibleInner(v);
+        if (cardInner != null) {
+            View hdr = cardInner.getChildAt(0);
+            String title = extractCardTitle(hdr);
+            if (!title.isEmpty()) {
+                curSubTitle = title;
+                if (cardInner.getTag() instanceof String && ((String) cardInner.getTag()).startsWith(tabId + "::")) {
+                    curSubKey = (String) cardInner.getTag();
+                } else if (v.getTag() instanceof String && ((String) v.getTag()).startsWith(tabId + "::")) {
+                    curSubKey = (String) v.getTag();
+                }
+                String extra = SettingsSearchEngine.extraKeywordsFor(null, title, "");
+                searchIndex.add(new SettingsSearchEngine.SearchEntry(
+                        title,
+                        tr("सेक्शन खोलें", "Open section"),
+                        tabName,
+                        title + " " + tabName + " " + extra,
+                        tabId, curSubKey, null, null, v, true
+                ));
+            }
+        }
+
+        LinearLayout curAdvContent = advContent;
+        TextView curAdvToggle = advToggle;
+        if (v instanceof LinearLayout && v.getTag() instanceof TextView) {
+            curAdvContent = (LinearLayout) v;
+            curAdvToggle = (TextView) v.getTag();
+        }
+
+        if (v.getTag() instanceof String[]) {
+            String[] meta = (String[]) v.getTag();
+            if (meta.length >= 4 && "SEARCH_ITEM".equals(meta[0])) {
+                String title = meta[1];
+                String sub = meta[2];
+                String prefKey = meta[3];
+                StringBuilder path = new StringBuilder(tabName);
+                if (curSubTitle != null && !curSubTitle.isEmpty()) path.append(" > ").append(curSubTitle);
+                if (curAdvContent != null) path.append(" > ").append(tr("एडवांस सेटिंग्स", "Advanced Settings"));
+                String extra = SettingsSearchEngine.extraKeywordsFor(prefKey, title, sub);
+                searchIndex.add(new SettingsSearchEngine.SearchEntry(
+                        title, sub, path.toString(),
+                        title + " " + sub + " " + path + " " + extra,
+                        tabId, curSubKey, curAdvContent, curAdvToggle, v, false
+                ));
+            }
+        } else if (v instanceof MaterialButton) {
+            CharSequence txt = ((MaterialButton) v).getText();
+            if (txt != null && txt.length() > 1) {
+                String title = txt.toString().trim();
+                StringBuilder path = new StringBuilder(tabName);
+                if (curSubTitle != null && !curSubTitle.isEmpty()) path.append(" > ").append(curSubTitle);
+                if (curAdvContent != null) path.append(" > ").append(tr("एडवांस सेटिंग्स", "Advanced Settings"));
+                String extra = SettingsSearchEngine.extraKeywordsFor(null, title, "");
+                searchIndex.add(new SettingsSearchEngine.SearchEntry(
+                        title, tr("बटन / विकल्प", "Action / Option"), path.toString(),
+                        title + " " + path + " " + extra,
+                        tabId, curSubKey, curAdvContent, curAdvToggle, v, false
+                ));
+            }
+        }
+
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup vg = (android.view.ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                walkAndIndex(vg.getChildAt(i), tabId, tabName, curSubKey, curSubTitle, curAdvContent, curAdvToggle);
+            }
+        }
+    }
+
 }
+
