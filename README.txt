@@ -1,5 +1,6 @@
 ChargeAlarm 7.0 — Material You Zero-RAM Edition
 
+
 What's New in 7.0:
 - Full Material 3 (Material You) Redesign with Android 12+ Dynamic Color (wallpaper-adaptive) + Dark/Light Mode
 - 26dp rounded cards, pill-shaped buttons, smooth tab micro-animations
@@ -26,3 +27,4 @@ v22.0 - Universal Hold-to-Unlock Sliders, Smart Screen-Off App Lock, Voltage & B
 v23.0 - Scroll Preservation, Sticky Sub-Headers, Theme/Language State Preservation, Duplicate & Blank-Space Fix, Material 3 Vector Icons
 v23.0 (build fix) - verified clean compile
 v23.1 - Fix Theme/Language recreate crash
+v23.2 - Silent Notification Only During Any SIM or Social Media/VoIP Call
