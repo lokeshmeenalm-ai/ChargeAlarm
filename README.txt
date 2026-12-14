@@ -30,3 +30,4 @@ v23.1 - Fix Theme/Language recreate crash
 v23.2 - Silent Notification Only During Any SIM or Social Media/VoIP Call
 v24.0 - Universal Cross-Language Hinglish Settings Search with Direct Jump & Auto-Highlight
 v24.0 (build fix) - verified clean compile
+v24.0 (prefs fix) - verified clean compile
