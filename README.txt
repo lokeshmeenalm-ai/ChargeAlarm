@@ -28,3 +28,4 @@ v23.0 - Scroll Preservation, Sticky Sub-Headers, Theme/Language State Preservati
 v23.0 (build fix) - verified clean compile
 v23.1 - Fix Theme/Language recreate crash
 v23.2 - Silent Notification Only During Any SIM or Social Media/VoIP Call
+v24.0 - Universal Cross-Language Hinglish Settings Search with Direct Jump & Auto-Highlight
