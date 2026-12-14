@@ -148,7 +148,7 @@ public final class SettingsSearchEngine {
         String q = rawQuery.trim().toLowerCase(Locale.ROOT);
         if (q.isEmpty()) return results;
 
-        String[] tokens = q.split("\s+");
+        String[] tokens = q.split("\\s+");
         List<Scored> scored = new ArrayList<>();
 
         for (SearchEntry e : index) {
@@ -193,7 +193,7 @@ public final class SettingsSearchEngine {
     }
 
     private static boolean fuzzyWordMatch(String blob, String token) {
-        String[] words = blob.split("[^\p{L}\p{N}%+]+");
+        String[] words = blob.split("[^\\p{L}\\p{N}%+]+");
         for (String w : words) {
             if (w.length() < 3) continue;
             if (Math.abs(w.length() - token.length()) <= 1 && editDistAtMost1(w, token)) {
