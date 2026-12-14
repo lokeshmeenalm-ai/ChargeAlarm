@@ -46,6 +46,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
     private static final String CH_MONITOR = "charging_monitor";
     private static final String CH_ALARM = "charging_alarm";
+    private static final String CH_CALL_SILENT = "charging_alarm_call_silent";
     private static final int N_MONITOR = 2001;
     private static final int N_ALARM = 2002;
     private static final int N_SLOW = 2003;
@@ -519,6 +520,30 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     }
 
     private void fireAlarm(int value, String type) {
+        if (!"test".equals(type) && Prefs.shouldSilenceForCall(this)) {
+            if ("motion".equals(type) || "theft".equals(type) || "temp".equals(type) || "slow".equals(type)) {
+                try { if (history != null) history.addSecurityAlert(type, BatteryInfo.read(this).percent); } catch (Exception ignored) {}
+            }
+            stopServiceAlarmPlayback();
+            String title = titleFor(this, type, value);
+            boolean hi = Prefs.isHindi(this);
+            Intent openMain = new Intent(this, MainActivity.class);
+            openMain.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent pi = PendingIntent.getActivity(this, type.hashCode(), openMain,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification n = new NotificationCompat.Builder(this, CH_CALL_SILENT)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(title)
+                    .setContentText(hi ? "कॉल के दौरान अलार्म साइलेंट रखा गया" : "Alarm silenced during active call")
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setSilent(true)
+                    .setContentIntent(pi)
+                    .setAutoCancel(true)
+                    .build();
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(N_ALARM, n);
+            return;
+        }
         boolean isCritical = "theft".equals(type) || "motion".equals(type) || "temp".equals(type);
         boolean quiet = !isCritical && Prefs.isQuietNow(this);
 
@@ -574,6 +599,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
     private void startServiceAlarmPlayback(String type, int value, boolean quiet) {
         stopServiceAlarmPlayback();
+        if (!"test".equals(type) && Prefs.shouldSilenceForCall(this)) return;
         final boolean dndQuiet = Prefs.isDndSyncedQuiet(this);
         if (quiet && !dndQuiet) return;
         try {
@@ -741,6 +767,11 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             alarm.enableVibration(true);
             alarm.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             m.createNotificationChannel(alarm);
+            NotificationChannel callSilent = new NotificationChannel(
+                    CH_CALL_SILENT, "Call Silent Alerts", NotificationManager.IMPORTANCE_DEFAULT);
+            callSilent.setSound(null, null);
+            callSilent.enableVibration(false);
+            m.createNotificationChannel(callSilent);
         }
     }
 

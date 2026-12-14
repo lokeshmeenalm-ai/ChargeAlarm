@@ -64,6 +64,42 @@ public final class DeviceCompat {
         return isLowSpecDevice(ctx) ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
     }
 
+    public static boolean isInActiveCall(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) ctx.getApplicationContext()
+                    .getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                int mode = am.getMode();
+                if (mode == android.media.AudioManager.MODE_IN_CALL
+                        || mode == android.media.AudioManager.MODE_IN_COMMUNICATION
+                        || mode == android.media.AudioManager.MODE_RINGTONE
+                        || mode == 4
+                        || mode == 5
+                        || mode == 6) {
+                    return true;
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    java.util.List<android.media.AudioPlaybackConfiguration> configs = am.getActivePlaybackConfigurations();
+                    if (configs != null) {
+                        for (android.media.AudioPlaybackConfiguration cfg : configs) {
+                            if (cfg == null) continue;
+                            android.media.AudioAttributes attrs = cfg.getAudioAttributes();
+                            if (attrs == null) continue;
+                            int usage = attrs.getUsage();
+                            if (usage == android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION
+                                    || usage == android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING
+                                    || usage == android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
     public static int sensorSamplingDelay(Context ctx) {
         return isLowSpecDevice(ctx) ? SensorManager.SENSOR_DELAY_NORMAL : SensorManager.SENSOR_DELAY_UI;
     }

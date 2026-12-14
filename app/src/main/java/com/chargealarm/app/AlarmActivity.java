@@ -98,6 +98,7 @@ public class AlarmActivity extends AppCompatActivity {
     }
 
     private boolean canPlaySoundNow() {
+        if (!"test".equals(type) && Prefs.shouldSilenceForCall(this)) return false;
         boolean isCritical = "theft".equals(type) || "motion".equals(type) || "temp".equals(type);
         if (isCritical || Prefs.get(this).getBoolean(Prefs.OVERRIDE_SILENT_MODE, true)) return true;
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);

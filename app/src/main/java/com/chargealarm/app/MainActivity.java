@@ -828,6 +828,11 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout smartCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(smartCard, tr("स्मार्ट अलार्म लॉजिक", "Smart Alarm Logic"),
                 tr("स्टेप-बाय-स्टेप आवाज़, रिपीट रिमाइंडर और साइलेंट बाईपास", "Gradual volume, repeat reminders & silent bypass"));
+        addSwitchRow(smartCard,
+                tr("कॉल के दौरान साइलेंट मोड (केवल नोटिफिकेशन)", "Silent During Calls (Notification Only)"),
+                tr("SIM या सोशल मीडिया कॉल (WhatsApp/Instagram आदि) के दौरान अलार्म व वॉइस बंद रखकर केवल साइलेंट नोटिफिकेशन दिखाए",
+                   "Keeps alarms & voice silent during any SIM or social media call, showing only a silent notification"),
+                Prefs.SILENT_DURING_CALL, null);
         addSwitchRow(smartCard, tr("धीरे-धीरे तेज़ होने वाला अलार्म", "Gradual Rising Alarm"),
                 tr("पहले धीमी आवाज़, फिर धीरे-धीरे फुल वॉल्यूम", "Starts softly and increases step-by-step"), Prefs.RISING_VOLUME, null);
         addPercentSliderRow(smartCard, tr("अलार्म वॉल्यूम", "Alarm Volume"), Prefs.ALARM_VOLUME, 100);

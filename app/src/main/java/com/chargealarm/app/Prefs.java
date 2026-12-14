@@ -23,6 +23,7 @@ public class Prefs {
     public static final String REPEAT_REMINDER_ENABLED = "repeat_reminder_enabled";
     public static final String REPEAT_INTERVAL_MIN = "repeat_interval_min";
     public static final String OVERRIDE_SILENT_MODE = "override_silent_mode";
+    public static final String SILENT_DURING_CALL = "silent_during_call";
     public static final String COOLDOWN_ALERT_ENABLED = "cooldown_alert_enabled";
     public static final String SLOW_CHARGER_ALERT = "slow_charger_alert";
     public static final String CUSTOM_ALERTS_ENABLED = "custom_alerts_enabled";
@@ -157,6 +158,7 @@ public class Prefs {
         if (!p.contains(REPEAT_REMINDER_ENABLED)) e.putBoolean(REPEAT_REMINDER_ENABLED, true);
         if (!p.contains(REPEAT_INTERVAL_MIN)) e.putInt(REPEAT_INTERVAL_MIN, 3);
         if (!p.contains(OVERRIDE_SILENT_MODE)) e.putBoolean(OVERRIDE_SILENT_MODE, true);
+        if (!p.contains(SILENT_DURING_CALL)) e.putBoolean(SILENT_DURING_CALL, true);
         if (!p.contains(COOLDOWN_ALERT_ENABLED)) e.putBoolean(COOLDOWN_ALERT_ENABLED, true);
         if (!p.contains(SLOW_CHARGER_ALERT)) e.putBoolean(SLOW_CHARGER_ALERT, true);
         if (!p.contains(CUSTOM_ALERTS_ENABLED)) e.putBoolean(CUSTOM_ALERTS_ENABLED, true);
@@ -308,6 +310,11 @@ public class Prefs {
             }
         } catch (Throwable ignored) {}
         return false;
+    }
+
+    public static boolean shouldSilenceForCall(Context c) {
+        if (c == null) return false;
+        return get(c).getBoolean(SILENT_DURING_CALL, true) && DeviceCompat.isInActiveCall(c);
     }
 
     public static boolean isQuietNow(Context c) {

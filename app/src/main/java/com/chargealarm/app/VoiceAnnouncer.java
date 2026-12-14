@@ -56,6 +56,7 @@ public class VoiceAnnouncer {
 
     public static void speakOnce(Context context, String text) {
         if (context == null || text == null || text.isEmpty()) return;
+        if (Prefs.shouldSilenceForCall(context)) return;
         if (!Prefs.get(context).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
         speakForce(context, text);
     }
