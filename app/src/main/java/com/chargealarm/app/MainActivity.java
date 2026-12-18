@@ -990,15 +990,17 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         sqbLp.bottomMargin = dp(8);
 
-        boolean pubOn = prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false) && prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false);
+        boolean pubOn = prefs.getBoolean(Prefs.PUBLIC_GUARD_ACTIVE, false) && prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false) && prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false);
         safetyQuickBar.addView(makeQuickChip(
                 pubOn ? tr("🛡️ पब्लिक गार्ड: चालू ✓", "🛡️ Public Guard: ON ✓") : tr("🛡️ पब्लिक गार्ड चालू करें", "🛡️ Enable Public Guard"),
                 v -> {
-                    boolean nextOn = !(prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false) && prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false));
+                    boolean nextOn = !(prefs.getBoolean(Prefs.PUBLIC_GUARD_ACTIVE, false) && prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false) && prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false));
                     prefs.edit()
+                            .putBoolean(Prefs.PUBLIC_GUARD_ACTIVE, nextOn)
                             .putBoolean(Prefs.ANTITHEFT_ENABLED, nextOn)
                             .putBoolean(Prefs.MOTION_ALARM_ENABLED, nextOn)
                             .putBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true)
+                            .putBoolean(Prefs.SECURITY_DISARMED_SESSION, false)
                             .apply();
                     Toast.makeText(this,
                             nextOn ? tr("पब्लिक गार्ड चालू (एंटी-थेफ्ट + मोशन + लॉक-ओनली)", "Public Guard ON (Anti-Theft + Motion + Lock-Only)")
@@ -1106,6 +1108,11 @@ public class MainActivity extends AppCompatActivity {
                 tr("अनलॉक रहने पर मोशन और एंटी-थेफ्ट अलार्म नहीं बजेंगे",
                    "Motion & Anti-Theft alarms only trigger while device is locked"),
                 Prefs.GUARD_ONLY_WHEN_LOCKED, null);
+        addSwitchRow(safeCard,
+                tr("टारगेट पूरा होने पर सुरक्षा अलर्ट ऑटो-बंद", "Auto-disarm security alerts on target reached"),
+                tr("टारगेट या 100% पूरा होने के बाद चार्जर हटाने/फोन उठाने पर एंटी-थेफ्ट व मोशन अलार्म न बजें (पब्लिक गार्ड में लागू नहीं)",
+                   "Suppress Anti-Theft & Motion alarms after target/100% is reached (stays active in Public Guard)"),
+                Prefs.AUTO_DISARM_ON_TARGET, null);
         addSliderRow(safeCard,
                 tr("एंटी-थेफ्ट ग्रेस पीरियड", "Anti-Theft Grace Period"),
                 Prefs.ANTITHEFT_GRACE_SECONDS, 0, 60, 5, "s");

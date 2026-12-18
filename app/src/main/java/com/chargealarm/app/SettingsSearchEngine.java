@@ -70,6 +70,7 @@ public final class SettingsSearchEngine {
         KEYWORD_BANK.put(Prefs.INTRUDER_SELFIE_ENABLED, "intruder selfie photo camera chor face chehra");
         KEYWORD_BANK.put(Prefs.MAX_INTRUDER_PHOTOS, "intruder selfie photo limit max storage");
         KEYWORD_BANK.put(Prefs.GUARD_ONLY_WHEN_LOCKED, "lock screen selfie photo camera");
+        KEYWORD_BANK.put(Prefs.AUTO_DISARM_ON_TARGET, "auto disarm target full charge stop security alarm antitheft motion public guard chori band hatana टारगेट फुल सुरक्षा अलर्ट ऑटो बंद एंटी थेफ्ट मोशन");
         KEYWORD_BANK.put(Prefs.ANTITHEFT_GRACE_SECONDS, "grace period delay unplug pin seconds samay");
         KEYWORD_BANK.put(Prefs.USE_DEVICE_LOCK, "fingerprint biometric pin unlock phone lock antitheft");
         KEYWORD_BANK.put(Prefs.SMART_NIGHT_LIMIT, "smart night limit raat sleep 80% overnight");

@@ -51,6 +51,9 @@ public class Prefs {
     public static final String CUSTOM_ALERT_MODE = "custom_alert_mode";
     public static final String ANTITHEFT_GRACE_SECONDS = "antitheft_grace_seconds";
     public static final String GUARD_ONLY_WHEN_LOCKED = "guard_only_when_locked";
+    public static final String AUTO_DISARM_ON_TARGET = "auto_disarm_on_target";
+    public static final String PUBLIC_GUARD_ACTIVE = "public_guard_active";
+    public static final String SECURITY_DISARMED_SESSION = "security_disarmed_session";
     public static final String MOTION_SENSITIVITY = "motion_sensitivity";
     public static final String MOTION_DELAY_SECONDS = "motion_delay_seconds";
     public static final String DEVELOPER_OPTIONS_ENABLED = "developer_options_enabled";
@@ -183,6 +186,9 @@ public class Prefs {
         if (!p.contains(CUSTOM_ALERT_MODE)) e.putInt(CUSTOM_ALERT_MODE, 0);
         if (!p.contains(ANTITHEFT_GRACE_SECONDS)) e.putInt(ANTITHEFT_GRACE_SECONDS, 10);
         if (!p.contains(GUARD_ONLY_WHEN_LOCKED)) e.putBoolean(GUARD_ONLY_WHEN_LOCKED, true);
+        if (!p.contains(AUTO_DISARM_ON_TARGET)) e.putBoolean(AUTO_DISARM_ON_TARGET, true);
+        if (!p.contains(PUBLIC_GUARD_ACTIVE)) e.putBoolean(PUBLIC_GUARD_ACTIVE, false);
+        if (!p.contains(SECURITY_DISARMED_SESSION)) e.putBoolean(SECURITY_DISARMED_SESSION, false);
         if (!p.contains(MOTION_SENSITIVITY)) e.putInt(MOTION_SENSITIVITY, 1);
         if (!p.contains(MOTION_DELAY_SECONDS)) e.putInt(MOTION_DELAY_SECONDS, 5);
         if (!p.contains(DEVELOPER_OPTIONS_ENABLED)) e.putBoolean(DEVELOPER_OPTIONS_ENABLED, false);
@@ -281,6 +287,14 @@ public class Prefs {
 
     public static boolean isHindi(Context c) {
         return "hi".equals(get(c).getString(APP_LANG, "hi"));
+    }
+
+    public static boolean shouldSuppressSecurityAfterTarget(Context c) {
+        if (c == null) return false;
+        SharedPreferences p = get(c);
+        if (!p.getBoolean(AUTO_DISARM_ON_TARGET, true)) return false;
+        if (p.getBoolean(PUBLIC_GUARD_ACTIVE, false)) return false;
+        return p.getBoolean(SECURITY_DISARMED_SESSION, false);
     }
 
     public static boolean isDeviceLocked(Context c) {

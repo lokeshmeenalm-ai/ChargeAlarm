@@ -55,6 +55,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private boolean registered = false;
     private boolean monitoringActive = false;
     private boolean theftFired = false;
+    private boolean securityDisarmedForSession = false;
     private PowerManager.WakeLock motionWakeLock;
     private PowerManager.WakeLock graceWakeLock;
     private final Handler graceHandler = new Handler(Looper.getMainLooper());
@@ -187,7 +188,8 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
     private void syncMotionSensor() {
         if (sensorManager == null) return;
-        boolean wantMotion = prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false);
+        boolean suppressed = securityDisarmedForSession || Prefs.shouldSuppressSecurityAfterTarget(this);
+        boolean wantMotion = prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false) && !suppressed;
         if (wantMotion && !sensorRegistered) {
             Sensor accel = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
             if (accel != null) {
@@ -205,6 +207,10 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     @Override
     public void onSensorChanged(SensorEvent event) {
         if (motionFired || !prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false)) return;
+        if (securityDisarmedForSession || Prefs.shouldSuppressSecurityAfterTarget(this)) {
+            motionHitCount = 0;
+            return;
+        }
         if (!Prefs.isDeviceLocked(this)) {
             motionHitCount = 0;
             return;
@@ -288,8 +294,22 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         } catch (Exception ignored) {}
     }
 
+    private void autoDisarmSecurityIfAllowed() {
+        if (!prefs.getBoolean(Prefs.AUTO_DISARM_ON_TARGET, true)) return;
+        if (prefs.getBoolean(Prefs.PUBLIC_GUARD_ACTIVE, false)) return;
+        securityDisarmedForSession = true;
+        prefs.edit().putBoolean(Prefs.SECURITY_DISARMED_SESSION, true).apply();
+        cancelGraceCountdown();
+        syncMotionSensor();
+    }
+
     private void startTheftGraceOrFire(BatteryInfo b) {
         if (theftFired || graceActive) return;
+        if (securityDisarmedForSession || Prefs.shouldSuppressSecurityAfterTarget(this)) {
+            CloudBackupManager.runScheduledBackupOnUnplug(this);
+            stopMonitoring();
+            return;
+        }
         if (!Prefs.isDeviceLocked(this)) {
             CloudBackupManager.runScheduledBackupOnUnplug(this);
             stopMonitoring();
@@ -368,7 +388,11 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         LockScreenChartRenderer.clear();
         if (!BatteryInfo.read(this).charging) ChargerTriggerJobService.schedule(this);
         saveHistoryOnce();
-        prefs.edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
+        securityDisarmedForSession = false;
+        prefs.edit()
+                .putBoolean(Prefs.SERVICE_RUNNING, false)
+                .putBoolean(Prefs.SECURITY_DISARMED_SESSION, false)
+                .apply();
         if (registered) {
             try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) {}
             registered = false;
@@ -430,7 +454,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             }
             ChargerTriggerJobService.schedule(this);
             if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {
-                if (Prefs.isDeviceLocked(this)) {
+                if (Prefs.isDeviceLocked(this) && !securityDisarmedForSession && !Prefs.shouldSuppressSecurityAfterTarget(this)) {
                     startTheftGraceOrFire(b);
                     return;
                 }
@@ -465,11 +489,13 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
         if (monitor && !targetFired && b.percent >= target) {
             targetFired = true;
+            autoDisarmSecurityIfAllowed();
             lastRepeatTime = System.currentTimeMillis();
             fireAlarm(b.percent, "charge");
         }
         if (prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true) && !fullFired && b.percent >= 100) {
             fullFired = true;
+            autoDisarmSecurityIfAllowed();
             lastRepeatTime = System.currentTimeMillis();
             fireAlarm(100, "full");
         }
@@ -607,7 +633,8 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     }
 
     private void fireAlarm(int value, String type) {
-        if (("theft".equals(type) || "motion".equals(type)) && !Prefs.isDeviceLocked(this)) {
+        if (("theft".equals(type) || "motion".equals(type))
+                && (!Prefs.isDeviceLocked(this) || securityDisarmedForSession || Prefs.shouldSuppressSecurityAfterTarget(this))) {
             return;
         }
         if (!"test".equals(type) && Prefs.shouldSilenceForCall(this)) {
