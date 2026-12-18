@@ -1113,6 +1113,24 @@ public class MainActivity extends AppCompatActivity {
                 tr("टारगेट या 100% पूरा होने के बाद चार्जर हटाने/फोन उठाने पर एंटी-थेफ्ट व मोशन अलार्म न बजें (पब्लिक गार्ड में लागू नहीं)",
                    "Suppress Anti-Theft & Motion alarms after target/100% is reached (stays active in Public Guard)"),
                 Prefs.AUTO_DISARM_ON_TARGET, null);
+        addSwitchRow(safeCard,
+                tr("पब्लिक गार्ड मोड (बाहरी सुरक्षा)", "Public Guard Mode (Outdoor Security)"),
+                tr("चालू होने पर एंटी-थेफ्ट व मोशन अलार्म सक्रिय रहते हैं और टारगेट पूरा होने पर भी ऑटो-बंद नहीं होते",
+                   "Keeps Anti-Theft & Motion active even after target/100% is reached (stops only on unlock)"),
+                Prefs.PUBLIC_GUARD_ACTIVE, () -> {
+                    boolean pgOn = prefs.getBoolean(Prefs.PUBLIC_GUARD_ACTIVE, false);
+                    prefs.edit()
+                            .putBoolean(Prefs.ANTITHEFT_ENABLED, pgOn)
+                            .putBoolean(Prefs.MOTION_ALARM_ENABLED, pgOn)
+                            .putBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true)
+                            .putBoolean(Prefs.SECURITY_DISARMED_SESSION, false)
+                            .apply();
+                    Toast.makeText(this,
+                            pgOn ? tr("पब्लिक गार्ड चालू (एंटी-थेफ्ट + मोशन सक्रिय)", "Public Guard ON (Anti-Theft + Motion Active)")
+                                 : tr("पब्लिक गार्ड बंद किया गया", "Public Guard turned OFF"),
+                            Toast.LENGTH_SHORT).show();
+                    recreatePreservingState();
+                });
         addSliderRow(safeCard,
                 tr("एंटी-थेफ्ट ग्रेस पीरियड", "Anti-Theft Grace Period"),
                 Prefs.ANTITHEFT_GRACE_SECONDS, 0, 60, 5, "s");
