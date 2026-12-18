@@ -58,9 +58,36 @@ public class AlarmActivity extends AppCompatActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable volumeUp, torchBlink, autoStop;
 
+    private static volatile java.lang.ref.WeakReference<AlarmActivity> activeRef;
+
     private int value;
     private String type;
     private boolean quietMode;
+    private boolean startedWhileLocked;
+    private boolean unlockReceiverRegistered;
+
+    private final android.content.BroadcastReceiver unlockReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent != null && Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
+                stopAll();
+                finish();
+            }
+        }
+    };
+
+    public static void dismissActiveIfAny() {
+        java.lang.ref.WeakReference<AlarmActivity> ref = activeRef;
+        AlarmActivity act = (ref != null) ? ref.get() : null;
+        if (act != null && !act.isFinishing()) {
+            act.runOnUiThread(() -> {
+                if (!act.isFinishing()) {
+                    act.stopAll();
+                    act.finish();
+                }
+            });
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -76,6 +103,13 @@ public class AlarmActivity extends AppCompatActivity {
                 alarmWakeLock.setReferenceCounted(false);
                 alarmWakeLock.acquire(120_000L);
             }
+        } catch (Exception ignored) {}
+        activeRef = new java.lang.ref.WeakReference<>(this);
+        startedWhileLocked = Prefs.isDeviceLocked(this);
+        try {
+            android.content.IntentFilter uf = new android.content.IntentFilter(Intent.ACTION_USER_PRESENT);
+            ContextCompat.registerReceiver(this, unlockReceiver, uf, ContextCompat.RECEIVER_NOT_EXPORTED);
+            unlockReceiverRegistered = true;
         } catch (Exception ignored) {}
         Prefs.ensureDefaults(this);
         showOverLockScreen();
@@ -479,7 +513,31 @@ public class AlarmActivity extends AppCompatActivity {
         try { if (vibrator != null) vibrator.cancel(); } catch (Exception ignored) {}
         try { if (cameraManager != null && cameraId != null) cameraManager.setTorchMode(cameraId, false); } catch (Exception ignored) {}
         try { if (tts != null) { tts.stop(); tts.shutdown(); tts = null; } } catch (Exception ignored) {}
+        try { VoiceAnnouncer.stopSpeaking(); } catch (Exception ignored) {}
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(2002);
+        } catch (Exception ignored) {}
     }
 
-    @Override protected void onDestroy() { stopAll(); super.onDestroy(); }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (startedWhileLocked && !Prefs.isDeviceLocked(this)) {
+            stopAll();
+            finish();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (unlockReceiverRegistered) {
+            try { unregisterReceiver(unlockReceiver); } catch (Exception ignored) {}
+            unlockReceiverRegistered = false;
+        }
+        java.lang.ref.WeakReference<AlarmActivity> ref = activeRef;
+        if (ref != null && ref.get() == this) activeRef = null;
+        stopAll();
+        super.onDestroy();
+    }
 }

@@ -84,6 +84,27 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private ChargeHistoryStore history;
     private SensorManager sensorManager;
 
+    private static volatile java.lang.ref.WeakReference<BatteryMonitorService> activeInstance;
+
+    public static void stopActiveAlarmOnUnlock(Context ctx) {
+        java.lang.ref.WeakReference<BatteryMonitorService> ref = activeInstance;
+        BatteryMonitorService svc = (ref != null) ? ref.get() : null;
+        if (svc == null) return;
+        svc.svcAlarmHandler.post(() -> {
+            try {
+                boolean hadGrace = svc.graceActive;
+                svc.cancelGraceCountdown();
+                svc.stopServiceAlarmPlayback();
+                VoiceAnnouncer.stopSpeaking();
+                NotificationManager nm = (NotificationManager) svc.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.cancel(N_ALARM);
+                if (!BatteryInfo.read(svc).charging && (hadGrace || svc.theftFired || svc.motionFired)) {
+                    svc.stopMonitoring();
+                }
+            } catch (Exception ignored) {}
+        });
+    }
+
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { handle(i); }
     };
@@ -91,6 +112,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     @Override
     public void onCreate() {
         super.onCreate();
+        activeInstance = new java.lang.ref.WeakReference<>(this);
         Prefs.ensureDefaults(this);
         prefs = Prefs.get(this);
         history = new ChargeHistoryStore(this);
@@ -183,7 +205,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     @Override
     public void onSensorChanged(SensorEvent event) {
         if (motionFired || !prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false)) return;
-        if (prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true) && !Prefs.isDeviceLocked(this)) {
+        if (!Prefs.isDeviceLocked(this)) {
             motionHitCount = 0;
             return;
         }
@@ -239,6 +261,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private IntentFilter buildMonitorFilter() {
         IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         f.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        f.addAction(Intent.ACTION_USER_PRESENT);
         return f;
     }
 
@@ -267,8 +290,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
     private void startTheftGraceOrFire(BatteryInfo b) {
         if (theftFired || graceActive) return;
-        boolean onlyLocked = prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true);
-        if (onlyLocked && !Prefs.isDeviceLocked(this)) {
+        if (!Prefs.isDeviceLocked(this)) {
             CloudBackupManager.runScheduledBackupOnUnplug(this);
             stopMonitoring();
             return;
@@ -375,10 +397,27 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             try { sensorManager.unregisterListener(this); } catch (Exception ignored) {}
             sensorRegistered = false;
         }
+        java.lang.ref.WeakReference<BatteryMonitorService> ref = activeInstance;
+        if (ref != null && ref.get() == this) activeInstance = null;
         super.onDestroy();
     }
 
     private void handle(Intent intent) {
+        if (intent != null && Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
+            boolean hadGrace = graceActive;
+            cancelGraceCountdown();
+            stopServiceAlarmPlayback();
+            VoiceAnnouncer.stopSpeaking();
+            AlarmActivity.dismissActiveIfAny();
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.cancel(N_ALARM);
+            } catch (Exception ignored) {}
+            if (!BatteryInfo.read(this).charging && (hadGrace || theftFired || motionFired)) {
+                stopMonitoring();
+            }
+            return;
+        }
         boolean unpluggedBroadcast = intent != null && Intent.ACTION_POWER_DISCONNECTED.equals(intent.getAction());
         BatteryInfo b = unpluggedBroadcast ? BatteryInfo.read(this) : BatteryInfo.from(this, intent);
         if (b.temperatureC > peakTempC) peakTempC = b.temperatureC;
@@ -391,8 +430,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             }
             ChargerTriggerJobService.schedule(this);
             if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {
-                boolean onlyLocked = prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true);
-                if (!onlyLocked || Prefs.isDeviceLocked(this)) {
+                if (Prefs.isDeviceLocked(this)) {
                     startTheftGraceOrFire(b);
                     return;
                 }
@@ -569,6 +607,9 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     }
 
     private void fireAlarm(int value, String type) {
+        if (("theft".equals(type) || "motion".equals(type)) && !Prefs.isDeviceLocked(this)) {
+            return;
+        }
         if (!"test".equals(type) && Prefs.shouldSilenceForCall(this)) {
             if ("motion".equals(type) || "theft".equals(type) || "temp".equals(type) || "slow".equals(type)) {
                 try { if (history != null) history.addSecurityAlert(type, BatteryInfo.read(this).percent); } catch (Exception ignored) {}

@@ -15,6 +15,18 @@ import java.util.Set;
 
 public class VoiceAnnouncer {
 
+    private static volatile TextToSpeech activeEngine;
+    private static final Handler activeHandler = new Handler(Looper.getMainLooper());
+
+    public static void stopSpeaking() {
+        try { activeHandler.removeCallbacksAndMessages(null); } catch (Exception ignored) {}
+        TextToSpeech eng = activeEngine;
+        activeEngine = null;
+        if (eng != null) {
+            safeShutdown(eng);
+        }
+    }
+
     public static void applySettings(Context ctx, TextToSpeech engine) {
         if (ctx == null || engine == null) return;
         SharedPreferences p = Prefs.get(ctx);
@@ -71,22 +83,33 @@ public class VoiceAnnouncer {
             }
         } catch (Exception ignored) {}
         if (context == null || text == null || text.isEmpty()) return;
+        stopSpeaking();
         final Context appCtx = context.getApplicationContext();
         final TextToSpeech[] holder = new TextToSpeech[1];
-        final Handler h = new Handler(Looper.getMainLooper());
 
         holder[0] = new TextToSpeech(appCtx, status -> {
             TextToSpeech engine = holder[0];
             if (status == TextToSpeech.SUCCESS && engine != null) {
+                activeEngine = engine;
                 applySettings(appCtx, engine);
                 engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String utteranceId) {}
-                    @Override public void onDone(String utteranceId) { safeShutdown(engine); }
-                    @Override public void onError(String utteranceId) { safeShutdown(engine); }
+                    @Override public void onDone(String utteranceId) {
+                        if (activeEngine == engine) activeEngine = null;
+                        safeShutdown(engine);
+                    }
+                    @Override public void onError(String utteranceId) {
+                        if (activeEngine == engine) activeEngine = null;
+                        safeShutdown(engine);
+                    }
                 });
                 engine.speak(text, TextToSpeech.QUEUE_FLUSH, volumeBundle(appCtx), "ca_once_" + System.currentTimeMillis());
-                h.postDelayed(() -> safeShutdown(engine), 10000);
+                activeHandler.postDelayed(() -> {
+                    if (activeEngine == engine) activeEngine = null;
+                    safeShutdown(engine);
+                }, 10000);
             } else {
+                if (activeEngine == engine) activeEngine = null;
                 safeShutdown(engine);
             }
         });
