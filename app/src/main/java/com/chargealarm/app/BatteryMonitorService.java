@@ -504,6 +504,30 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
                 .build();
+        int cdMode = Prefs.getAlertMode(this, "cooldown");
+        boolean silenced = Prefs.shouldSilenceForCall(this);
+        if (silenced) {
+            n = new NotificationCompat.Builder(this, CH_CALL_SILENT)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(hi ? ("तापमान सामान्य (" + tempC + "°C)") : ("Temperature Normal (" + tempC + "°C)"))
+                    .setContentText(VoiceAnnouncer.cooldownText(this))
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setSilent(true)
+                    .setAutoCancel(true)
+                    .build();
+        } else if (cdMode == Prefs.ALERT_MODE_TTS_ONLY) {
+            n = new NotificationCompat.Builder(this, CH_CALL_SILENT)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(hi ? ("तापमान सामान्य (" + tempC + "°C)") : ("Temperature Normal (" + tempC + "°C)"))
+                    .setContentText(VoiceAnnouncer.cooldownText(this))
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setSilent(true)
+                    .setAutoCancel(true)
+                    .build();
+            VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.cooldownText(this));
+        } else if (cdMode == Prefs.ALERT_MODE_BOTH) {
+            VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.cooldownText(this));
+        }
         getSystemService(NotificationManager.class).notify(N_COOLDOWN, n);
     }
 
@@ -516,6 +540,31 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
                 .build();
+        int slowMode = Prefs.getAlertMode(this, "slow");
+        boolean silencedSlow = Prefs.shouldSilenceForCall(this);
+        String slowMsg = hi ? "आपका केबल या एडॉप्टर बहुत धीमा चार्ज कर रहा है।" : "Your cable or adapter is charging very slowly.";
+        if (silencedSlow) {
+            n = new NotificationCompat.Builder(this, CH_CALL_SILENT)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(hi ? ("धीमी चार्जिंग मिली (" + ma + " mA)") : ("Slow Charging (" + ma + " mA)"))
+                    .setContentText(slowMsg)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setSilent(true)
+                    .setAutoCancel(true)
+                    .build();
+        } else if (slowMode == Prefs.ALERT_MODE_TTS_ONLY) {
+            n = new NotificationCompat.Builder(this, CH_CALL_SILENT)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(hi ? ("धीमी चार्जिंग मिली (" + ma + " mA)") : ("Slow Charging (" + ma + " mA)"))
+                    .setContentText(slowMsg)
+                    .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                    .setSilent(true)
+                    .setAutoCancel(true)
+                    .build();
+            VoiceAnnouncer.speakOnce(this, slowMsg);
+        } else if (slowMode == Prefs.ALERT_MODE_BOTH) {
+            VoiceAnnouncer.speakOnce(this, slowMsg);
+        }
         getSystemService(NotificationManager.class).notify(N_SLOW, n);
     }
 
@@ -602,6 +651,10 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         if (!"test".equals(type) && Prefs.shouldSilenceForCall(this)) return;
         final boolean dndQuiet = Prefs.isDndSyncedQuiet(this);
         if (quiet && !dndQuiet) return;
+        final int alertMode = Prefs.getAlertMode(this, type);
+        final boolean playTone = (alertMode != Prefs.ALERT_MODE_TTS_ONLY);
+        final boolean playTts = (alertMode != Prefs.ALERT_MODE_ALARM_ONLY)
+                && (alertMode == Prefs.ALERT_MODE_TTS_ONLY || prefs.getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true));
         try {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
@@ -622,7 +675,8 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                 svcAudioManager.requestAudioFocus(svcFocusRequest);
             }
         } catch (Exception ignored) {}
-        try {
+        final float targetMaxVol = Prefs.getEffectiveAlarmVolumeFloat(this);
+        if (playTone) try {
             String customUri = prefs.getString(Prefs.ALARM_RINGTONE_URI, "");
             Uri uri = !customUri.isEmpty() ? Uri.parse(customUri) : RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
             if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
@@ -661,8 +715,8 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             }
         } catch (Exception ignored) {}
         try {
-            boolean skipVoice = "milestone".equals(type) && prefs.getInt(Prefs.CUSTOM_ALERT_MODE, 0) == 1;
-            if (!skipVoice && prefs.getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) {
+            boolean skipVoice = !playTts || ("milestone".equals(type) && alertMode == Prefs.ALERT_MODE_ALARM_ONLY);
+            if (!skipVoice) {
                 final boolean isSecurity = "theft".equals(type) || "motion".equals(type);
                 svcTts = new TextToSpeech(getApplicationContext(), status -> {
                     if (status == TextToSpeech.SUCCESS && svcTts != null) {
@@ -677,6 +731,21 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                         final Bundle params = new Bundle();
                         params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM);
                         params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getEffectiveVoiceVolumeFloat(this));
+                        if (playTone && svcPlayer != null) {
+                            try {
+                                svcTts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                                    @Override public void onStart(String utteranceId) {
+                                        try { if (svcPlayer != null) svcPlayer.setVolume(targetMaxVol * 0.28f, targetMaxVol * 0.28f); } catch (Exception ignored) {}
+                                    }
+                                    @Override public void onDone(String utteranceId) {
+                                        try { if (svcPlayer != null) svcPlayer.setVolume(targetMaxVol, targetMaxVol); } catch (Exception ignored) {}
+                                    }
+                                    @Override public void onError(String utteranceId) {
+                                        try { if (svcPlayer != null) svcPlayer.setVolume(targetMaxVol, targetMaxVol); } catch (Exception ignored) {}
+                                    }
+                                });
+                            } catch (Exception ignored) {}
+                        }
                         svcTts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "svc_alarm_tts");
                         if (isSecurity) {
                             Runnable rep = new Runnable() {

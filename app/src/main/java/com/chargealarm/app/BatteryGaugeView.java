@@ -118,6 +118,13 @@ public class BatteryGaugeView extends View {
         float maxSweep = 270f;
         float sweep = maxSweep * (Math.max(0f, Math.min(100f, animatedPercent)) / 100f);
 
+        // Subtle inner dial ring for flagship depth
+        Paint innerRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+        innerRing.setStyle(Paint.Style.STROKE);
+        innerRing.setStrokeWidth(1.2f * s);
+        innerRing.setColor(darkTheme ? 0x26FFFFFF : 0x1A000000);
+        canvas.drawCircle(cx, cy, ((getWidth() - 2f * pad) / 2f) - 13f * s, innerRing);
+
         canvas.drawArc(arcRect, startAngle, maxSweep, false, trackPaint);
 
         if (sweep > 0.5f) {
@@ -134,7 +141,7 @@ public class BatteryGaugeView extends View {
         float my = cy + (float) (radius * Math.sin(rad));
         canvas.drawCircle(mx, my, 4.5f * s, markerPaint);
 
-        canvas.drawText(charging ? "⚡ CHARGING" : "• ON BATTERY", cx, cy - 28f * s, statusPaint);
+        canvas.drawText(charging ? "CHARGING" : "ON BATTERY", cx, cy - 28f * s, statusPaint);
         canvas.drawText(Math.round(animatedPercent) + "%", cx, cy + 12f * s, percentPaint);
 
         String sub = subtitle;

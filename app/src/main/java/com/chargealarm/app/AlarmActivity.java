@@ -324,8 +324,9 @@ public class AlarmActivity extends AppCompatActivity {
     }
 
     private void startVoiceAnnouncement() {
-        if ("milestone".equals(type) && Prefs.get(this).getInt(Prefs.CUSTOM_ALERT_MODE, 0) == 1) return;
-        if (!Prefs.get(this).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
+        int aMode = Prefs.getAlertMode(this, type);
+        if (aMode == Prefs.ALERT_MODE_ALARM_ONLY) return;
+        if (aMode != Prefs.ALERT_MODE_TTS_ONLY && !Prefs.get(this).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
         final boolean isSecurity = "theft".equals(type) || "motion".equals(type);
         tts = new TextToSpeech(getApplicationContext(), status -> {
             if (status == TextToSpeech.SUCCESS && tts != null) {
@@ -340,6 +341,21 @@ public class AlarmActivity extends AppCompatActivity {
                 final Bundle params = new Bundle();
                 params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM);
                 params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getEffectiveVoiceVolumeFloat(AlarmActivity.this));
+                if (player != null) {
+                    try {
+                        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                            @Override public void onStart(String utteranceId) {
+                                try { if (player != null) player.setVolume(volume * 0.28f, volume * 0.28f); } catch (Exception ignored) {}
+                            }
+                            @Override public void onDone(String utteranceId) {
+                                try { if (player != null) player.setVolume(volume, volume); } catch (Exception ignored) {}
+                            }
+                            @Override public void onError(String utteranceId) {
+                                try { if (player != null) player.setVolume(volume, volume); } catch (Exception ignored) {}
+                            }
+                        });
+                    } catch (Exception ignored) {}
+                }
                 tts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "charge_alarm_tts");
                 if (isSecurity) {
                     Runnable repeatTts = new Runnable() {
@@ -359,6 +375,7 @@ public class AlarmActivity extends AppCompatActivity {
     }
 
     private void startAlarmSound() {
+        if (Prefs.getAlertMode(this, type) == Prefs.ALERT_MODE_TTS_ONLY) return;
         try {
             boolean forceSpeaker = Prefs.get(this).getBoolean(Prefs.FORCE_SPEAKER_ENABLED, true);
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);

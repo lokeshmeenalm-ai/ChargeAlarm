@@ -122,6 +122,9 @@ public final class SettingsSearchEngine {
 
     public static String extraKeywordsFor(String prefKey, String title, String subtitle) {
         StringBuilder sb = new StringBuilder();
+        if (prefKey != null && prefKey.startsWith(Prefs.ALERT_MODE_PREFIX)) {
+            sb.append("alert mode tts voice speech announcement only alarm both bolna awaz sound ringtone केवल अलार्म वॉइस दोनों ").append(' ');
+        }
         if (prefKey != null && KEYWORD_BANK.containsKey(prefKey)) {
             sb.append(KEYWORD_BANK.get(prefKey)).append(' ');
         }

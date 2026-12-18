@@ -312,6 +312,38 @@ public class Prefs {
         return false;
     }
 
+    public static final String ALERT_MODE_PREFIX = "alert_mode_";
+    public static final int ALERT_MODE_BOTH = 0;
+    public static final int ALERT_MODE_ALARM_ONLY = 1;
+    public static final int ALERT_MODE_TTS_ONLY = 2;
+
+    public static String normalizeAlertType(String type) {
+        if (type == null || type.isEmpty() || "target".equals(type)) return "charge";
+        return type;
+    }
+
+    public static int getAlertMode(Context c, String type) {
+        if (c == null) return ALERT_MODE_BOTH;
+        String norm = normalizeAlertType(type);
+        int v = get(c).getInt(ALERT_MODE_PREFIX + norm, ALERT_MODE_BOTH);
+        if (v < 0 || v > 2) return ALERT_MODE_BOTH;
+        return v;
+    }
+
+    public static void setAlertMode(Context c, String type, int mode) {
+        if (c == null) return;
+        String norm = normalizeAlertType(type);
+        int safe = (mode < 0 || mode > 2) ? ALERT_MODE_BOTH : mode;
+        get(c).edit().putInt(ALERT_MODE_PREFIX + norm, safe).apply();
+    }
+
+    public static String alertModeLabel(Context c, int mode) {
+        boolean hi = isHindi(c);
+        if (mode == ALERT_MODE_ALARM_ONLY) return hi ? "केवल अलार्म" : "Alarm Only";
+        if (mode == ALERT_MODE_TTS_ONLY) return hi ? "केवल TTS" : "TTS Only";
+        return hi ? "दोनों (अलार्म + TTS)" : "Both (Alarm + TTS)";
+    }
+
     public static boolean shouldSilenceForCall(Context c) {
         if (c == null) return false;
         return get(c).getBoolean(SILENT_DURING_CALL, true) && DeviceCompat.isInActiveCall(c);

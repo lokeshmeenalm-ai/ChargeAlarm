@@ -573,6 +573,12 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout heroCard = addCard(col, dp(10), dp(4), dp(4));
         heroCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        GradientDrawable heroGrad = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{primaryContainer, bgCard});
+        heroGrad.setCornerRadius(dp(22));
+        heroGrad.setStroke(dp(1), accentPrimary & 0x55FFFFFF | (isDark ? 0x33000000 : 0x22000000));
+        heroCard.setBackground(heroGrad);
         LinearLayout gaugeWrap = new LinearLayout(this);
         gaugeWrap.setGravity(Gravity.CENTER);
         int gSize = DeviceCompat.isLowSpecDevice(this) ? dp(116) : dp(132);
@@ -626,8 +632,8 @@ public class MainActivity extends AppCompatActivity {
 
         tempVal = new TextView(this); tempSub = new TextView(this);
         powerVal = new TextView(this); powerSub = new TextView(this);
-        row1.addView(makeTile(tr("तापमान", "TEMP"), tempVal, tempSub, dp(4), 0));
-        row1.addView(makeTile(tr("पावर", "POWER"), powerVal, powerSub, 0, dp(4)));
+        row1.addView(makeTileWithIcon(R.drawable.ic_ui_temp, tr("तापमान", "TEMP"), tempVal, tempSub, dp(4), 0));
+        row1.addView(makeTileWithIcon(R.drawable.ic_ui_bolt, tr("पावर", "POWER"), powerVal, powerSub, 0, dp(4)));
         col.addView(row1);
 
         LinearLayout row2 = new LinearLayout(this);
@@ -639,8 +645,8 @@ public class MainActivity extends AppCompatActivity {
 
         voltVal = new TextView(this); voltSub = new TextView(this);
         healthVal = new TextView(this); healthSub = new TextView(this);
-        row2.addView(makeTile(tr("वोल्टेज", "VOLTAGE"), voltVal, voltSub, dp(4), 0));
-        row2.addView(makeTile(tr("हेल्थ", "HEALTH"), healthVal, healthSub, 0, dp(4)));
+        row2.addView(makeTileWithIcon(R.drawable.ic_ui_volt, tr("वोल्टेज", "VOLTAGE"), voltVal, voltSub, dp(4), 0));
+        row2.addView(makeTileWithIcon(R.drawable.ic_ui_health, tr("हेल्थ", "HEALTH"), healthVal, healthSub, 0, dp(4)));
         col.addView(row2);
         LinearLayout monAdv = addAdvancedDrawer(dashCard, true);
         addSwitchRow(monAdv, tr("वोल्टेज mV में दिखाएँ", "Show Voltage in mV"),
@@ -782,7 +788,8 @@ public class MainActivity extends AppCompatActivity {
         box.setPadding(dp(10), dp(7), dp(10), dp(7));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(primaryContainer);
-        bg.setCornerRadius(dp(18));
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), isDark ? 0x33FFFFFF : 0x22000000);
         box.setBackground(bg);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -823,14 +830,19 @@ public class MainActivity extends AppCompatActivity {
                 tr("हर फीचर के लिए अलग Material 3 ऑन/ऑफ स्विच", "Dedicated Material 3 toggle for every alert"));
         addSwitchRow(rulesCard, tr("टारगेट चार्ज अलार्म", "Target Charge Alarm"),
                 tr("तय % पर पहुँचते ही विनम्र अलार्म बजे", "Alert when target % is reached"), Prefs.MONITOR_ENABLED, null);
+        addAlertModeSelector(rulesCard, "charge", tr("टारगेट चार्ज अलार्म", "Target Charge Alarm"));
         addSwitchRow(rulesCard, tr("फुल चार्ज (100%) अलार्म", "Full Charge (100%) Alarm"),
                 tr("100% पूरा होने पर सुरक्षित अलर्ट", "Alert when battery reaches 100%"), Prefs.FULL_CHARGE_ALARM, null);
+        addAlertModeSelector(rulesCard, "full", tr("फुल चार्ज (100%) अलार्म", "Full Charge (100%) Alarm"));
         addSwitchRow(rulesCard, tr("ओवरचार्ज रिमाइंडर", "Overcharge Reminder"),
                 tr("टारगेट से +5% ज़्यादा होने पर याद दिलाए", "Remind at +5% past target"), Prefs.OVERCHARGE_REMINDER, null);
+        addAlertModeSelector(rulesCard, "over", tr("ओवरचार्ज रिमाइंडर", "Overcharge Reminder"));
         addSwitchRow(rulesCard, tr("स्लो चार्जर अलर्ट", "Slow Charger Alert"),
                 tr("केबल धीमा हो (<450mA) तो चेतावनी", "Warn if charging current <450mA"), Prefs.SLOW_CHARGER_ALERT, null);
+        addAlertModeSelector(rulesCard, "slow", tr("स्लो चार्जर अलर्ट", "Slow Charger Alert"));
         addSwitchRow(rulesCard, tr("कूल-डाउन अलर्ट", "Cool-Down Alert"),
                 tr("गर्म होने के बाद तापमान सामान्य होने पर सूचना", "Notify when phone returns to safe temperature"), Prefs.COOLDOWN_ALERT_ENABLED, null);
+        addAlertModeSelector(rulesCard, "cooldown", tr("कूल-डाउन अलर्ट", "Cool-Down Alert"));
         addSwitchRow(rulesCard, tr("क्वाइट आवर्स (11 PM – 7 AM)", "Quiet Hours (11 PM – 7 AM)"),
                 tr("रात में तेज़ सायरन की जगह शांत वाइब्रेशन", "Gentle vibration during sleep hours"), Prefs.QUIET_HOURS_ENABLED, null);
         addSwitchRow(rulesCard,
@@ -882,6 +894,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout smartAdv = addAdvancedDrawer(smartCard);
         addRangePercentSliderRow(smartAdv, tr("स्मार्ट नाइट लिमिट टारगेट", "Smart Night Limit Target"),
                 Prefs.NIGHT_LIMIT_PERCENT, 70, 95, 5, 80);
+        addAlertModeSelector(smartAdv, "night_limit", tr("स्मार्ट नाइट लिमिट", "Smart Night Limit"));
         addIntStepSliderRow(smartAdv, tr("अलार्म स्मूथ फेड-इन अवधि", "Smooth Alarm Fade-In Duration"),
                 Prefs.GENTLE_FADE_IN_SEC, 0, 15, 1, 3, "s");
         addSwitchRow(smartAdv, tr("अलार्म पर लॉक स्क्रीन तुरंत जगाएँ", "Instant Wake Lock Screen on Alarm"),
@@ -894,6 +907,7 @@ public class MainActivity extends AppCompatActivity {
         addSwitchRow(lowCard, tr("लो बैटरी अलर्ट चालू रखें", "Enable Low Battery Alert"),
                 tr("तय स्तर से नीचे आते ही वॉयस व नोटिफिकेशन", "Voice & notification below limit"),
                 Prefs.LOW_BATTERY_ENABLED, () -> BatteryCheckReceiver.syncSchedule(this));
+        addAlertModeSelector(lowCard, "low", tr("लो बैटरी अलर्ट", "Low Battery Alert"));
         addSliderRow(lowCard, tr("न्यूनतम बैटरी स्तर", "Low Battery Level"), Prefs.LOW_BATTERY_PERCENT, 5, 40, 1, "%");
 
         // Custom % Alerts Card
@@ -910,6 +924,7 @@ public class MainActivity extends AppCompatActivity {
                 tr("10%, 50%, 60% या किसी भी स्तर पर अलर्ट", "Alerts at any custom battery %"));
         addSwitchRow(customCard, tr("कस्टम प्रतिशत अलर्ट चालू रखें", "Enable Custom % Alerts"),
                 tr("नीचे चुने गए सभी % स्तरों पर अलर्ट", "Trigger alerts at levels below"), Prefs.CUSTOM_ALERTS_ENABLED, null);
+        addAlertModeSelector(customCard, "milestone", tr("कस्टम % अलर्ट", "Custom % Alert"));
 
         customAlertsGroup = new ChipGroup(this);
         customAlertsGroup.setChipSpacingHorizontal(dp(6));
@@ -1081,8 +1096,10 @@ public class MainActivity extends AppCompatActivity {
                 tr("मोशन सेंसर, एंटी-थेफ्ट PIN और नाइट प्रोटेक्शन", "Motion guard, anti-theft PIN & overheat protection"));
         addSwitchRow(safeCard, tr("मोशन सेंसर अलार्म (PIN लॉक)", "Motion Sensor Alarm (PIN)"),
                 tr("चार्जर लगे होने पर भी फोन हिलाने पर अलार्म बजे", "Rings with PIN lock if phone is moved"), Prefs.MOTION_ALARM_ENABLED, null);
+        addAlertModeSelector(theftCard, "motion", tr("मोशन अलर्ट", "Motion Alert"));
         addSwitchRow(safeCard, tr("एंटी-थेफ्ट चार्जर गार्ड (PIN लॉक)", "Anti-Theft Unplug Guard (PIN)"),
                 tr("चार्जर निकलते ही PIN-लॉक अलार्म बजे", "Rings with PIN lock on unplug"), Prefs.ANTITHEFT_ENABLED, null);
+        addAlertModeSelector(theftCard, "theft", tr("एंटी-थेफ्ट अलार्म", "Anti-Theft Alarm"));
 
         addSwitchRow(safeCard,
                 tr("केवल फोन लॉक होने पर सक्रिय", "Active Only When Phone Locked"),
@@ -1126,6 +1143,7 @@ public class MainActivity extends AppCompatActivity {
                 tr("रात 10 PM – 7 AM में 80% पर सुरक्षा अलर्ट", "Protects battery overnight at 80% cap"), Prefs.SMART_NIGHT_LIMIT, null);
         addSwitchRow(safeCard, tr("ओवरहीट चेतावनी", "Overheat Warning"),
                 tr("बैटरी ज़्यादा गरम होने पर अलार्म", "Alert when battery gets too hot"), Prefs.TEMP_WARNING_ENABLED, null);
+        addAlertModeSelector(tempCard, "temp", tr("ओवरहीट अलर्ट", "Overheat Alert"));
         addSliderRow(safeCard, tr("तापमान सीमा", "Temp Limit"), Prefs.TEMP_WARNING_LEVEL, 35, 60, 1, "°C");
 
         LinearLayout intruderCard = addCard(col, dp(18), dp(16), dp(14));
@@ -2244,6 +2262,123 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
+    private View makeTileWithIcon(int iconRes, String label, TextView valTv, TextView subTv, int rightMargin, int leftMargin) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(11), dp(6), dp(11), dp(6));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(bgCard);
+        bg.setCornerRadius(dp(18));
+        bg.setStroke(dp(1), strokeClr);
+        box.setBackground(bg);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        lp.rightMargin = rightMargin;
+        lp.leftMargin = leftMargin;
+        box.setLayoutParams(lp);
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(iconRes);
+        iv.setColorFilter(accentPrimary);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(14), dp(14));
+        ilp.rightMargin = dp(5);
+        topRow.addView(iv, ilp);
+
+        TextView lbl = new TextView(this);
+        lbl.setText(label);
+        lbl.setTextSize(10f);
+        lbl.setTypeface(Typeface.DEFAULT_BOLD);
+        lbl.setTextColor(textSub);
+        topRow.addView(lbl);
+        box.addView(topRow);
+
+        valTv.setText("--");
+        valTv.setTextSize(14.5f);
+        valTv.setTypeface(Typeface.DEFAULT_BOLD);
+        valTv.setTextColor(textPrimary);
+        valTv.setPadding(0, dp(2), 0, dp(1));
+        box.addView(valTv);
+
+        subTv.setText("");
+        subTv.setTextSize(9.5f);
+        subTv.setTextColor(accentPrimary);
+        box.addView(subTv);
+        return box;
+    }
+
+    private void addAlertModeSelector(LinearLayout parent, String type, String searchTitle) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(2), dp(0), dp(2), dp(8));
+
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setPadding(dp(3), dp(3), dp(3), dp(3));
+        GradientDrawable segBg = new GradientDrawable();
+        segBg.setColor(bgTile);
+        segBg.setCornerRadius(dp(14));
+        segBg.setStroke(dp(1), strokeClr);
+        seg.setBackground(segBg);
+
+        final TextView[] opts = new TextView[3];
+        final String[] labels = new String[]{
+                tr("केवल अलार्म", "Alarm Only"),
+                tr("केवल TTS", "TTS Only"),
+                tr("दोनों", "Both")
+        };
+        final int[] modeValues = new int[]{
+                Prefs.ALERT_MODE_ALARM_ONLY,
+                Prefs.ALERT_MODE_TTS_ONLY,
+                Prefs.ALERT_MODE_BOTH
+        };
+
+        final Runnable refreshSeg = () -> {
+            int cur = Prefs.getAlertMode(this, type);
+            for (int i = 0; i < 3; i++) {
+                boolean active = (cur == modeValues[i]);
+                opts[i].setTextColor(active ? onPrimaryContainer : textSub);
+                opts[i].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                GradientDrawable obg = new GradientDrawable();
+                obg.setCornerRadius(dp(11));
+                obg.setColor(active ? primaryContainer : 0x00000000);
+                if (active) obg.setStroke(dp(1), accentPrimary);
+                opts[i].setBackground(obg);
+            }
+        };
+
+        for (int i = 0; i < 3; i++) {
+            final int chosenMode = modeValues[i];
+            TextView tv = new TextView(this);
+            tv.setText(labels[i]);
+            tv.setTextSize(10.5f);
+            tv.setGravity(Gravity.CENTER);
+            tv.setPadding(dp(4), dp(6), dp(4), dp(6));
+            tv.setOnClickListener(v -> {
+                Prefs.setAlertMode(this, type, chosenMode);
+                refreshSeg.run();
+                Toast.makeText(this,
+                        searchTitle + ": " + Prefs.alertModeLabel(this, chosenMode),
+                        Toast.LENGTH_SHORT).show();
+            });
+            opts[i] = tv;
+            seg.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        refreshSeg.run();
+        wrap.addView(seg, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        wrap.setTag(new String[]{
+                "SEARCH_ITEM",
+                searchTitle + " — " + tr("अलर्ट मोड", "Alert Mode"),
+                tr("केवल अलार्म / केवल TTS वॉइस / दोनों चुनें", "Choose Alarm Only / TTS Voice Only / Both"),
+                Prefs.ALERT_MODE_PREFIX + Prefs.normalizeAlertType(type)
+        });
+        parent.addView(wrap);
+    }
+
     private View makeTile(String label, TextView valTv, TextView subTv, int rightMargin, int leftMargin) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -3303,21 +3438,21 @@ public class MainActivity extends AppCompatActivity {
             int tgt = Prefs.effectiveTargetPercent(this);
             addTestCenterRow(testCenterOverlay,
                     tr("टारगेट चार्ज अलार्म (" + tgt + "%)", "Target Charge Alarm (" + tgt + "%)"),
-                    tr("चुनी हुई रिंगटोन + वॉइस अनाउंसमेंट का लाइव टेस्ट", "Live preview of selected ringtone + voice"),
+                    tr("मोड: ", "Mode: ") + Prefs.alertModeLabel(this, Prefs.getAlertMode(this, "charge")),
                     () -> launchAlarmPreview("charge", tgt));
             addedCount++;
         }
         if (prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true)) {
             addTestCenterRow(testCenterOverlay,
                     tr("फुल चार्ज (100%) अलार्म", "Full Charge (100%) Alarm"),
-                    tr("100% पूरा होने पर बजने वाला अलार्म और वॉइस", "Full 100% alarm sound & voice preview"),
+                    tr("मोड: ", "Mode: ") + Prefs.alertModeLabel(this, Prefs.getAlertMode(this, "full")),
                     () -> launchAlarmPreview("full", 100));
             addedCount++;
         }
         if (prefs.getBoolean(Prefs.OVERCHARGE_REMINDER, true)) {
             addTestCenterRow(testCenterOverlay,
                     tr("ओवरचार्ज रिमाइंडर", "Overcharge Reminder"),
-                    tr("टारगेट से ज़्यादा चार्ज होने की चेतावनी", "Preview overcharge reminder alert"),
+                    tr("मोड: ", "Mode: ") + Prefs.alertModeLabel(this, Prefs.getAlertMode(this, "over")),
                     () -> launchAlarmPreview("over", Math.min(100, pct + 5)));
             addedCount++;
         }
@@ -3325,7 +3460,7 @@ public class MainActivity extends AppCompatActivity {
             int nt = prefs.getInt(Prefs.NIGHT_LIMIT_PERCENT, 80);
             addTestCenterRow(testCenterOverlay,
                     tr("स्मार्ट नाइट लिमिट (" + nt + "%)", "Smart Night Limit (" + nt + "%)"),
-                    tr("रात की चार्जिंग सीमा अलार्म का प्रीव्यू", "Preview night charging limit alert"),
+                    tr("मोड: ", "Mode: ") + Prefs.alertModeLabel(this, Prefs.getAlertMode(this, "night_limit")),
                     () -> launchAlarmPreview("night_limit", nt));
             addedCount++;
         }
@@ -3333,14 +3468,14 @@ public class MainActivity extends AppCompatActivity {
             int tl = prefs.getInt(Prefs.TEMP_WARNING_LEVEL, 45);
             addTestCenterRow(testCenterOverlay,
                     tr("ओवरहीट सुरक्षा अलार्म (" + tl + "°C)", "Overheat Protection Alarm (" + tl + "°C)"),
-                    tr("अधिक तापमान होने पर बजने वाली चेतावनी", "Preview overheat warning alarm & voice"),
+                    tr("मोड: ", "Mode: ") + Prefs.alertModeLabel(this, Prefs.getAlertMode(this, "temp")),
                     () -> launchAlarmPreview("temp", tl));
             addedCount++;
         }
         if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {
             addTestCenterRow(testCenterOverlay,
                     tr("एंटी-थेफ्ट (चार्जर हटाने का) अलार्म", "Anti-Theft Unplug Alarm"),
-                    tr("चार्जर हटने पर बजने वाला सुरक्षा सायरन", "Preview anti-theft security siren & voice"),
+                    tr("मोड: ", "Mode: ") + Prefs.alertModeLabel(this, Prefs.getAlertMode(this, "theft")),
                     () -> launchAlarmPreview("theft", pct));
             addedCount++;
         }
