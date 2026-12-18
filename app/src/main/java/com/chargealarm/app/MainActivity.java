@@ -1096,10 +1096,10 @@ public class MainActivity extends AppCompatActivity {
                 tr("मोशन सेंसर, एंटी-थेफ्ट PIN और नाइट प्रोटेक्शन", "Motion guard, anti-theft PIN & overheat protection"));
         addSwitchRow(safeCard, tr("मोशन सेंसर अलार्म (PIN लॉक)", "Motion Sensor Alarm (PIN)"),
                 tr("चार्जर लगे होने पर भी फोन हिलाने पर अलार्म बजे", "Rings with PIN lock if phone is moved"), Prefs.MOTION_ALARM_ENABLED, null);
-        addAlertModeSelector(theftCard, "motion", tr("मोशन अलर्ट", "Motion Alert"));
+        addAlertModeSelector(safeCard, "motion", tr("मोशन अलर्ट", "Motion Alert"));
         addSwitchRow(safeCard, tr("एंटी-थेफ्ट चार्जर गार्ड (PIN लॉक)", "Anti-Theft Unplug Guard (PIN)"),
                 tr("चार्जर निकलते ही PIN-लॉक अलार्म बजे", "Rings with PIN lock on unplug"), Prefs.ANTITHEFT_ENABLED, null);
-        addAlertModeSelector(theftCard, "theft", tr("एंटी-थेफ्ट अलार्म", "Anti-Theft Alarm"));
+        addAlertModeSelector(safeCard, "theft", tr("एंटी-थेफ्ट अलार्म", "Anti-Theft Alarm"));
 
         addSwitchRow(safeCard,
                 tr("केवल फोन लॉक होने पर सक्रिय", "Active Only When Phone Locked"),
@@ -1143,7 +1143,7 @@ public class MainActivity extends AppCompatActivity {
                 tr("रात 10 PM – 7 AM में 80% पर सुरक्षा अलर्ट", "Protects battery overnight at 80% cap"), Prefs.SMART_NIGHT_LIMIT, null);
         addSwitchRow(safeCard, tr("ओवरहीट चेतावनी", "Overheat Warning"),
                 tr("बैटरी ज़्यादा गरम होने पर अलार्म", "Alert when battery gets too hot"), Prefs.TEMP_WARNING_ENABLED, null);
-        addAlertModeSelector(tempCard, "temp", tr("ओवरहीट अलर्ट", "Overheat Alert"));
+        addAlertModeSelector(safeCard, "temp", tr("ओवरहीट अलर्ट", "Overheat Alert"));
         addSliderRow(safeCard, tr("तापमान सीमा", "Temp Limit"), Prefs.TEMP_WARNING_LEVEL, 35, 60, 1, "°C");
 
         LinearLayout intruderCard = addCard(col, dp(18), dp(16), dp(14));
