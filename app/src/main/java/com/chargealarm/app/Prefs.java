@@ -140,6 +140,7 @@ public class Prefs {
     public static final String AUTO_CLOSE_ON_UNPLUG = "auto_close_on_unplug";
     public static final String APP_LANG = "app_lang";
     public static final String DARK_MODE = "dark_mode";
+    public static final String THEME_MODE = "theme_mode"; // 0=System, 1=Light, 2=Dark
     public static final String DYNAMIC_COLOR_ENABLED = "dynamic_color_enabled";
     public static final String SERVICE_RUNNING = "service_running";
 
@@ -304,8 +305,37 @@ public class Prefs {
         } catch (Exception e) { return false; }
     }
 
+    public static int getThemeMode(Context c) {
+        if (c == null) return 0;
+        SharedPreferences p = get(c);
+        if (p.contains(THEME_MODE)) {
+            int m = p.getInt(THEME_MODE, 0);
+            return (m >= 0 && m <= 2) ? m : 0;
+        }
+        return p.getBoolean(DARK_MODE, true) ? 2 : 1;
+    }
+
+    public static void setThemeMode(Context c, int mode) {
+        if (c == null) return;
+        int safe = (mode < 0 || mode > 2) ? 0 : mode;
+        SharedPreferences.Editor e = get(c).edit().putInt(THEME_MODE, safe);
+        if (safe == 1) e.putBoolean(DARK_MODE, false);
+        else if (safe == 2) e.putBoolean(DARK_MODE, true);
+        e.apply();
+    }
+
     public static boolean isDark(Context c) {
-        return get(c).getBoolean(DARK_MODE, true);
+        if (c == null) return true;
+        int m = getThemeMode(c);
+        if (m == 1) return false;
+        if (m == 2) return true;
+        try {
+            int nightFlags = c.getResources().getConfiguration().uiMode
+                    & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+            return nightFlags == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        } catch (Exception e) {
+            return get(c).getBoolean(DARK_MODE, true);
+        }
     }
 
     public static boolean isSystemDndOrSleepActive(Context c) {

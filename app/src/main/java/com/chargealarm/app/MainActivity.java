@@ -100,6 +100,12 @@ public class MainActivity extends AppCompatActivity {
     private int currentTabId = R.id.nav_monitor;
     private TextView customAlertModeLabel, motionSensLabel;
     private TextView activeDashSafety, activeDashAlarms, activeDashVoice;
+    private LinearLayout activeDashPillsRow;
+    private LinearLayout mainTopBar;
+    private View histSegBar;
+    private boolean isAmoled;
+    private int systemBarTopInset = 0;
+    private final java.util.List<View> subTopBars = new java.util.ArrayList<>();
     private TextView profileSummaryLabel, profileNameHeading, cloudBackupStatusLabel;
     private ImageView profileAvatarView, monitorAvatarView, topProfileAvatar;
     private MaterialButton settingsTopBtn;
@@ -183,8 +189,8 @@ public class MainActivity extends AppCompatActivity {
                     try {
                         int count = CloudBackupManager.importFromUri(this, res.getData().getData(), "Cloud/Local");
                         Toast.makeText(this,
-                                tr("🔄 क्लाउड बैकअप रीस्टोर हुआ (" + count + " आइटम) — ऐप अपडेट हो रहा है",
-                                   "🔄 Cloud backup restored (" + count + " items) — refreshing app"),
+                                tr("क्लाउड बैकअप रीस्टोर हुआ (" + count + " आइटम) — ऐप अपडेट हो रहा है",
+                                   "Cloud backup restored (" + count + " items) — refreshing app"),
                                 Toast.LENGTH_LONG).show();
                         recreatePreservingState();
                     } catch (Exception e) {
@@ -280,14 +286,14 @@ public class MainActivity extends AppCompatActivity {
                 isDark ? 0xFF004D66 : 0xFFE0F2FE);
         onPrimaryContainer = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimaryContainer,
                 isDark ? 0xFFC4E7FF : 0xFF075985);
-        bgMain = MaterialColors.getColor(this, android.R.attr.colorBackground,
-                isDark ? 0xFF0B1120 : 0xFFF8FAFC);
-        bgCard = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainer,
-                isDark ? 0xFF131C31 : 0xFFFFFFFF);
+        bgMain = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerLowest,
+                isDark ? 0xFF0D111A : 0xFFF3F6FB);
+        bgCard = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerLow,
+                isDark ? 0xFF161D2B : 0xFFFFFFFF);
         bgTile = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHigh,
-                isDark ? 0xFF1A2540 : 0xFFF1F5F9);
+                isDark ? 0xFF202A3D : 0xFFEAF0F8);
         bgNav = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainer,
-                isDark ? 0xFF0F172A : 0xFFFFFFFF);
+                isDark ? 0xFF121824 : 0xFFFFFFFF);
         strokeClr = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutlineVariant,
                 isDark ? 0xFF23324D : 0xFFCBD5E1);
         textPrimary = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurface,
@@ -301,7 +307,7 @@ public class MainActivity extends AppCompatActivity {
         ctrl.setAppearanceLightStatusBars(!isDark);
         ctrl.setAppearanceLightNavigationBars(!isDark);
     
-        boolean isDarkModeNow = prefs.getBoolean(Prefs.DARK_MODE, false);
+        boolean isDarkModeNow = isDark;
         boolean useDyn = prefs.getBoolean(Prefs.DYNAMIC_COLOR_ENABLED, true) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
         if (!useDyn) {
             int pal = prefs.getInt(Prefs.THEME_PALETTE, 0);
@@ -317,12 +323,13 @@ public class MainActivity extends AppCompatActivity {
                 onPrimaryContainer = isDarkModeNow ? darkOnCont[pal] : lightOnCont[pal];
             }
         }
-        if (isDarkModeNow && prefs.getBoolean(Prefs.AMOLED_DARK_MODE, false)) {
+        isAmoled = isDarkModeNow && prefs.getBoolean(Prefs.AMOLED_DARK_MODE, false);
+        if (isAmoled) {
             bgMain = 0xFF000000;
             bgNav = 0xFF000000;
-            bgCard = 0xFF0A0A0A;
-            bgTile = 0xFF141414;
-            strokeClr = 0xFF222222;
+            bgCard = 0xFF0B0C10;
+            bgTile = 0xFF151820;
+            strokeClr = 0x24FFFFFF;
             try {
                 getWindow().setStatusBarColor(0xFF000000);
                 getWindow().setNavigationBarColor(0xFF000000);
@@ -356,6 +363,7 @@ public class MainActivity extends AppCompatActivity {
 
         // 1. Material 3 Top Header Bar
         LinearLayout topBar = new LinearLayout(this);
+        mainTopBar = topBar;
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setPadding(dp(16), dp(6), dp(16), dp(2));
@@ -391,7 +399,7 @@ public class MainActivity extends AppCompatActivity {
         GradientDrawable tsBg = new GradientDrawable();
         tsBg.setShape(GradientDrawable.OVAL);
         tsBg.setColor(bgCard);
-        tsBg.setStroke(dp(1), strokeClr);
+        if (isAmoled) tsBg.setStroke(Math.max(1, dp(1) / 2), 0x24FFFFFF);
         topSearchBtn.setBackground(tsBg);
         topSearchBtn.setOnClickListener(v -> openSearchOverlay());
         LinearLayout.LayoutParams tsLp = new LinearLayout.LayoutParams(dp(38), dp(38));
@@ -500,7 +508,11 @@ public class MainActivity extends AppCompatActivity {
 
         ViewCompat.setOnApplyWindowInsetsListener(shell, (v, insets) -> {
             Insets sb = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            systemBarTopInset = sb.top;
             topBar.setPadding(dp(20), dp(12) + sb.top, dp(20), dp(8));
+            for (View bar : subTopBars) {
+                if (bar != null) bar.setPadding(dp(12), dp(8) + sb.top, dp(16), dp(10));
+            }
             nav.setPadding(0, 0, 0, sb.bottom);
             if (searchOverlay != null) {
                 searchOverlay.setPadding(0, sb.top, 0, sb.bottom);
@@ -575,9 +587,9 @@ public class MainActivity extends AppCompatActivity {
         heroCard.setGravity(Gravity.CENTER_HORIZONTAL);
         GradientDrawable heroGrad = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{primaryContainer, bgCard});
+                new int[]{bgCard, bgCard});
         heroGrad.setCornerRadius(dp(22));
-        heroGrad.setStroke(dp(1), accentPrimary & 0x55FFFFFF | (isDark ? 0x33000000 : 0x22000000));
+        if (isAmoled) heroGrad.setStroke(Math.max(1, dp(1) / 2), 0x24FFFFFF);
         heroCard.setBackground(heroGrad);
         LinearLayout gaugeWrap = new LinearLayout(this);
         gaugeWrap.setGravity(Gravity.CENTER);
@@ -589,26 +601,19 @@ public class MainActivity extends AppCompatActivity {
         gaugeWrap.addView(gaugeView, new LinearLayout.LayoutParams(gSize, gSize));
         heroCard.addView(gaugeWrap);
 
-        // Dual ETA Row (Target % ETA + 100% Full Charge ETA)
-        LinearLayout dashCard = addCard(col, dp(10), dp(4), dp(4));
-        TextView dashTitle = new TextView(this);
-        dashTitle.setText(tr("एक्टिव स्टेटस डैशबोर्ड", "Active Status Dashboard"));
-        dashTitle.setTextSize(12f);
-        dashTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        dashTitle.setTextColor(accentPrimary);
-        dashCard.addView(dashTitle);
-        activeDashSafety = new TextView(this);
-        activeDashSafety.setTextSize(10f); activeDashSafety.setTextColor(textPrimary);
-        activeDashSafety.setPadding(0, dp(2), 0, 0);
-        dashCard.addView(activeDashSafety);
-        activeDashAlarms = new TextView(this);
-        activeDashAlarms.setTextSize(10f); activeDashAlarms.setTextColor(textPrimary);
-        activeDashAlarms.setPadding(0, dp(1), 0, 0);
-        dashCard.addView(activeDashAlarms);
-        activeDashVoice = new TextView(this);
-        activeDashVoice.setTextSize(10f); activeDashVoice.setTextColor(textSub);
-        activeDashVoice.setPadding(0, dp(1), 0, 0);
-        dashCard.addView(activeDashVoice);
+        // Compact Status Pills Strip (Zero-Scroll Flagship Home)
+        LinearLayout dashCard = addCard(col, dp(10), dp(6), dp(4));
+        android.widget.HorizontalScrollView pillsHsv = new android.widget.HorizontalScrollView(this);
+        pillsHsv.setHorizontalScrollBarEnabled(false);
+        activeDashPillsRow = new LinearLayout(this);
+        activeDashPillsRow.setOrientation(LinearLayout.HORIZONTAL);
+        activeDashPillsRow.setGravity(Gravity.CENTER_VERTICAL);
+        pillsHsv.addView(activeDashPillsRow);
+        dashCard.addView(pillsHsv, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        activeDashSafety = null;
+        activeDashAlarms = null;
+        activeDashVoice = null;
 
         LinearLayout etaRow = new LinearLayout(this);
         etaRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -788,8 +793,8 @@ public class MainActivity extends AppCompatActivity {
         box.setPadding(dp(10), dp(7), dp(10), dp(7));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(primaryContainer);
-        bg.setCornerRadius(dp(16));
-        bg.setStroke(dp(1), isDark ? 0x33FFFFFF : 0x22000000);
+        bg.setCornerRadius(dp(18));
+        if (isAmoled) bg.setStroke(Math.max(1, dp(1) / 2), 0x24FFFFFF);
         box.setBackground(bg);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -934,15 +939,7 @@ public class MainActivity extends AppCompatActivity {
         MaterialButton addCustomBtn = makePillOutlinedButton(tr("+ नया कस्टम % जोड़ें", "+ Add Custom % Level"));
         addCustomBtn.setOnClickListener(v -> showAddCustomAlertDialog());
         customCard.addView(addCustomBtn);
-        customAlertModeLabel = new TextView(this);
-        customAlertModeLabel.setTextSize(12.5f);
-        customAlertModeLabel.setTextColor(accentPrimary);
-        customAlertModeLabel.setPadding(0, dp(10), 0, dp(4));
-        updateCustomAlertModeLabel();
-        customCard.addView(customAlertModeLabel);
-        MaterialButton customModeBtn = makePillOutlinedButton(tr("अलर्ट प्रकार चुनें (साउंड / वॉइस / दोनों)", "Choose Alert Type (Sound / Voice / Both)"));
-        customModeBtn.setOnClickListener(v -> showCustomAlertModeDialog());
-        customCard.addView(customModeBtn);
+        customAlertModeLabel = null;
         LinearLayout customAdv = addAdvancedDrawer(customCard);
         addSwitchRow(customAdv, tr("माइलस्टोन पर हल्की वाइब्रेशन", "Gentle Pulse Vibration on Milestones"),
                 tr("कस्टम % पूरा होने पर छोटा वाइब्रेशन पल्स दें", "Add a subtle vibration pulse at custom % milestones"),
@@ -992,7 +989,7 @@ public class MainActivity extends AppCompatActivity {
 
         boolean pubOn = prefs.getBoolean(Prefs.PUBLIC_GUARD_ACTIVE, false) && prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false) && prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false);
         safetyQuickBar.addView(makeQuickChip(
-                pubOn ? tr("🛡️ पब्लिक गार्ड: चालू ✓", "🛡️ Public Guard: ON ✓") : tr("🛡️ पब्लिक गार्ड चालू करें", "🛡️ Enable Public Guard"),
+                pubOn ? tr("पब्लिक गार्ड: चालू ✓", "Public Guard: ON ✓") : tr("पब्लिक गार्ड चालू करें", "Enable Public Guard"),
                 v -> {
                     boolean nextOn = !(prefs.getBoolean(Prefs.PUBLIC_GUARD_ACTIVE, false) && prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false) && prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false));
                     prefs.edit()
@@ -1085,7 +1082,7 @@ public class MainActivity extends AppCompatActivity {
         updateScheduleSummary();
         schedCard.addView(schedSummaryText);
 
-        MaterialButton editSchedBtn = makePillOutlinedButton(tr("📅 शेड्यूल समय और % बदलें", "📅 Edit Schedule Hours & Target"));
+        MaterialButton editSchedBtn = makePillOutlinedButton(tr("शेड्यूल समय और % बदलें", "Edit Schedule Hours & Target"));
         editSchedBtn.setOnClickListener(v -> showSchedulerDialog());
         schedCard.addView(editSchedBtn);
         LinearLayout schedAdv = addAdvancedDrawer(schedCard);
@@ -1173,7 +1170,7 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout intruderCard = addCard(col, dp(18), dp(16), dp(14));
         addCardHeader(intruderCard,
-                tr("📸 इंट्रूडर सेल्फी (छेड़छाड़ पर फोटो)", "📸 Intruder Selfie (Tamper Photo)"),
+                tr("इंट्रूडर सेल्फी (छेड़छाड़ पर फोटो)", "Intruder Selfie (Tamper Photo)"),
                 tr("गलत PIN, मोशन या एंटी-थेफ्ट ट्रिगर पर फ्रंट कैमरे से चुपचाप फोटो",
                    "Silently captures front-camera photo on wrong PIN, motion, or anti-theft trigger"));
         addSwitchRow(intruderCard,
@@ -1252,12 +1249,13 @@ public class MainActivity extends AppCompatActivity {
         sv.addView(col);
 
         LinearLayout segWrap = new LinearLayout(this);
+        histSegBar = segWrap;
         segWrap.setOrientation(LinearLayout.HORIZONTAL);
         segWrap.setPadding(dp(4), dp(4), dp(4), dp(4));
         GradientDrawable segBg = new GradientDrawable();
         segBg.setColor(bgTile);
         segBg.setCornerRadius(dp(20));
-        segBg.setStroke(dp(1), strokeClr);
+        if (isAmoled) segBg.setStroke(Math.max(1, dp(1) / 2), 0x24FFFFFF);
         segWrap.setBackground(segBg);
         LinearLayout.LayoutParams segWrapLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -1293,7 +1291,7 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout alertsCard = addCard(histAlertsContainer, dp(18), dp(16), dp(14));
         addCardHeader(alertsCard,
-                tr("🛡️ डिटेक्शन और सुरक्षा अलर्ट", "🛡️ Detection & Security Alerts"),
+                tr("डिटेक्शन और सुरक्षा अलर्ट", "Detection & Security Alerts"),
                 tr("मोशन सेंसर, एंटी-थेफ्ट, गलत पिन, ओवरहीट और स्लो चार्जर का अलग रिकॉर्ड",
                    "Dedicated log for Motion, Anti-Theft, Wrong PIN, Overheat & Slow Charger alerts"));
         alertsCountLabel = new TextView(this);
@@ -1366,8 +1364,8 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout idleCard = addCard(histChargingContainer, dp(18), dp(16), dp(14));
         boolean showDevHist = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
         addCardHeader(idleCard,
-                showDevHist ? tr("🔋 आइडल डिस्चार्ज रेट (ज़ीरो-रैम)", "🔋 Idle Discharge Rate (Zero-RAM)")
-                        : tr("🔋 आइडल डिस्चार्ज रेट", "🔋 Idle Discharge Rate"),
+                showDevHist ? tr("आइडल डिस्चार्ज रेट (ज़ीरो-रैम)", "Idle Discharge Rate (Zero-RAM)")
+                        : tr("आइडल डिस्चार्ज रेट", "Idle Discharge Rate"),
                 showDevHist ? tr("बिना बैकग्राउंड सर्विस के अनप्लग → प्लग-इन अंतर से गणना",
                         "Calculated strictly from unplug → plug-in timestamps with 0 background RAM")
                         : tr("अनप्लग रहने के दौरान बैटरी खपत की औसत दर",
@@ -1610,7 +1608,7 @@ public class MainActivity extends AppCompatActivity {
                 tr("यहीं से लाइट या डार्क थीम तुरंत बदलें", "Switch Light or Dark theme directly from Profile"),
                 Prefs.DARK_MODE, this::recreatePreservingState);
 
-        MaterialButton notifPrefBtn = makePillOutlinedButton(tr("🔔 नोटिफिकेशन व अलर्ट प्रेफरेंस (टोन / वाइब्रेशन)", "🔔 Notification & Alert Preferences (Tone / Vibration)"));
+        MaterialButton notifPrefBtn = makePillOutlinedButton(tr("नोटिफिकेशन व अलर्ट प्रेफरेंस (टोन / वाइब्रेशन)", "Notification & Alert Preferences (Tone / Vibration)"));
         notifPrefBtn.setOnClickListener(v -> showNotificationPreferencesDialog());
         profileCard.addView(notifPrefBtn);
 
@@ -1672,44 +1670,42 @@ public class MainActivity extends AppCompatActivity {
         backupRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams bkrLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        bkrLp.topMargin = dp(6);
+        bkrLp.topMargin = dp(8);
 
-        MaterialButton gDriveSaveBtn = makePillOutlinedButton(tr("Google Drive बैकअप", "Google Drive Backup"));
-        setButtonIcon(gDriveSaveBtn, R.drawable.ic_sec_cloud, accentPrimary);
-        gDriveSaveBtn.setOnClickListener(v -> startDirectGoogleDriveBackup());
-        LinearLayout.LayoutParams bk1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        bk1Lp.rightMargin = dp(6);
-        backupRow.addView(gDriveSaveBtn, bk1Lp);
+        LinearLayout.LayoutParams bk1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        bk1Lp.rightMargin = dp(5);
+        backupRow.addView(makeBackupActionCard(R.drawable.ic_sec_cloud,
+                tr("Google Drive\nबैकअप", "Google Drive\nBackup"),
+                this::startDirectGoogleDriveBackup), bk1Lp);
 
-        MaterialButton localSaveBtn = makePillOutlinedButton(tr("📁 लोकल स्टोरेज बैकअप", "📁 Local Storage Backup"));
-        localSaveBtn.setOnClickListener(v -> startLocalStorageBackupDialog());
-        LinearLayout.LayoutParams bk2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        bk2Lp.leftMargin = dp(6);
-        backupRow.addView(localSaveBtn, bk2Lp);
+        LinearLayout.LayoutParams bk2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        bk2Lp.leftMargin = dp(5);
+        backupRow.addView(makeBackupActionCard(R.drawable.ic_ui_folder,
+                tr("लोकल स्टोरेज\nबैकअप", "Local Storage\nBackup"),
+                this::startLocalStorageBackupDialog), bk2Lp);
         cloudCard.addView(backupRow, bkrLp);
 
         LinearLayout restoreRow = new LinearLayout(this);
         restoreRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rsrLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rsrLp.topMargin = dp(6);
+        rsrLp.topMargin = dp(10);
 
-        MaterialButton smartRestoreBtn = makePillOutlinedButton(tr("🔄 बैकअप रीस्टोर करें", "🔄 Restore Backup"));
-        smartRestoreBtn.setOnClickListener(v -> showSmartRestoreChooserDialog());
-        LinearLayout.LayoutParams rs1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        rs1Lp.rightMargin = dp(6);
-        restoreRow.addView(smartRestoreBtn, rs1Lp);
+        LinearLayout.LayoutParams rs1Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        rs1Lp.rightMargin = dp(5);
+        restoreRow.addView(makeBackupActionCard(R.drawable.ic_sec_history,
+                tr("बैकअप\nरीस्टोर करें", "Restore\nBackup"),
+                this::showSmartRestoreChooserDialog), rs1Lp);
 
-        MaterialButton manageFilesBtn = makePillOutlinedButton(tr("बैकअप फ़ाइल मैनेजर", "Manage Backups"));
-        setButtonIcon(manageFilesBtn, R.drawable.ic_ui_folder, accentPrimary);
-        manageFilesBtn.setOnClickListener(v -> showLocalBackupManagerDialog());
-        LinearLayout.LayoutParams rs2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        rs2Lp.leftMargin = dp(6);
-        restoreRow.addView(manageFilesBtn, rs2Lp);
+        LinearLayout.LayoutParams rs2Lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+        rs2Lp.leftMargin = dp(5);
+        restoreRow.addView(makeBackupActionCard(R.drawable.ic_sec_diagnostics,
+                tr("बैकअप फ़ाइल\nमैनेजर", "Manage\nBackups"),
+                this::showLocalBackupManagerDialog), rs2Lp);
         cloudCard.addView(restoreRow, rsrLp);
 
         LinearLayout cloudAdv = addAdvancedDrawer(cloudCard);
-        MaterialButton schedBackupBtn = makePillOutlinedButton(tr("🕒 ऑटो-बैकअप शेड्यूल चुनें", "🕒 Backup Schedule"));
+        MaterialButton schedBackupBtn = makePillOutlinedButton(tr("ऑटो-बैकअप शेड्यूल चुनें", "Backup Schedule"));
         schedBackupBtn.setOnClickListener(v -> showBackupScheduleDialog());
         cloudAdv.addView(schedBackupBtn);
 
@@ -1722,7 +1718,7 @@ public class MainActivity extends AppCompatActivity {
                 tr("आपका नाम और प्लग-इन/अनप्लग संदेश भी बैकअप हों", "Include personalized plug-in/unplug greetings"),
                 Prefs.BACKUP_INCLUDE_GREETINGS, null);
 
-        MaterialButton syncNowBtn = makePillOutlinedButton(tr("✨ अभी Google क्लाउड सिंक करें", "✨ Sync Now to Google Cloud"));
+        MaterialButton syncNowBtn = makePillOutlinedButton(tr("अभी Google क्लाउड सिंक करें", "Sync Now to Google Cloud"));
         syncNowBtn.setOnClickListener(v -> {
             CloudBackupManager.triggerGoogleAutoBackup(this);
             updateCloudBackupStatusLabel();
@@ -1751,9 +1747,21 @@ public class MainActivity extends AppCompatActivity {
                     }
                     refreshStats();
                 });
-        MaterialButton playGuideBtn = makePillOutlinedButton(tr("पूरा ऐप ट्यूटोरियल सुनें", "Play Full App Guide"));
-        setButtonIcon(playGuideBtn, R.drawable.ic_ui_volume, accentPrimary);
-        playGuideBtn.setOnClickListener(v -> VoiceGuideManager.speakFullTutorial(this));
+        final MaterialButton playGuideBtn = makePillOutlinedButton(tr("पूरा ऐप ट्यूटोरियल सुनें", "Play Full App Guide"));
+        final Runnable refreshGuideBtn = () -> {
+            boolean playing = VoiceGuideManager.isTutorialPlaying();
+            playGuideBtn.setText(playing
+                    ? tr("ट्यूटोरियल रोकें (Stop)", "Stop Tutorial")
+                    : tr("पूरा ऐप ट्यूटोरियल सुनें", "Play Full App Guide"));
+            setButtonIcon(playGuideBtn, playing ? R.drawable.ic_ui_close : R.drawable.ic_ui_volume,
+                    playing ? ACCENT_RED : accentPrimary);
+        };
+        VoiceGuideManager.setStateListener(refreshGuideBtn);
+        refreshGuideBtn.run();
+        playGuideBtn.setOnClickListener(v -> {
+            VoiceGuideManager.toggleFullTutorial(this);
+            refreshGuideBtn.run();
+        });
         guideCard.addView(playGuideBtn);
 
         // 1. Material You Appearance & Language Card
@@ -1784,9 +1792,118 @@ public class MainActivity extends AppCompatActivity {
         langRow.addView(enBtn, l2);
         appearCard.addView(langRow);
 
-        addSwitchRow(appearCard, tr("डार्क मोड", "Dark Mode"),
-                tr("बंद करने पर क्लीन लाइट मोड चालू होगा", "Turn off for Light Mode"),
-                Prefs.DARK_MODE, this::recreatePreservingState);
+        // 3-Way Theme Mode Selector (System | Light | Dark) + Live Theme Preview Card
+        LinearLayout tmWrap = new LinearLayout(this);
+        tmWrap.setOrientation(LinearLayout.VERTICAL);
+        tmWrap.setPadding(0, dp(8), 0, dp(8));
+
+        TextView tmTitle = new TextView(this);
+        tmTitle.setText(tr("थीम मोड चुनें", "Theme Mode"));
+        tmTitle.setTextSize(13f);
+        tmTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        tmTitle.setTextColor(textPrimary);
+        tmTitle.setPadding(0, 0, 0, dp(6));
+        tmWrap.addView(tmTitle);
+
+        LinearLayout tmSeg = new LinearLayout(this);
+        tmSeg.setOrientation(LinearLayout.HORIZONTAL);
+        tmSeg.setPadding(dp(3), dp(3), dp(3), dp(3));
+        GradientDrawable tmSegBg = new GradientDrawable();
+        tmSegBg.setColor(bgTile);
+        tmSegBg.setCornerRadius(dp(16));
+        tmSeg.setBackground(tmSegBg);
+
+        final String[] tmLabels = new String[]{
+                tr("सिस्टम", "System"),
+                tr("लाइट", "Light"),
+                tr("डार्क", "Dark")
+        };
+        int curTm = Prefs.getThemeMode(this);
+        for (int idx = 0; idx < 3; idx++) {
+            final int chosenTm = idx;
+            boolean active = (curTm == idx);
+            TextView tv = new TextView(this);
+            tv.setText(tmLabels[idx]);
+            tv.setTextSize(12f);
+            tv.setGravity(Gravity.CENTER);
+            tv.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            tv.setTextColor(active ? onPrimaryContainer : textSub);
+            tv.setPadding(dp(6), dp(8), dp(6), dp(8));
+            GradientDrawable obg = new GradientDrawable();
+            obg.setCornerRadius(dp(13));
+            obg.setColor(active ? primaryContainer : 0x00000000);
+            tv.setBackground(obg);
+            tv.setOnClickListener(v -> {
+                Prefs.setThemeMode(this, chosenTm);
+                recreatePreservingState();
+            });
+            tmSeg.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        tmWrap.addView(tmSeg, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        tmWrap.setTag(new String[]{
+                "SEARCH_ITEM",
+                tr("थीम मोड (सिस्टम / लाइट / डार्क)", "Theme Mode (System / Light / Dark)"),
+                tr("सिस्टम डिफ़ॉल्ट, क्लीन लाइट या डार्क मोड चुनें", "Switch between System, Light, or Dark mode"),
+                Prefs.THEME_MODE
+        });
+        appearCard.addView(tmWrap);
+
+        // Live Theme Preview Card
+        LinearLayout previewBox = new LinearLayout(this);
+        previewBox.setOrientation(LinearLayout.HORIZONTAL);
+        previewBox.setGravity(Gravity.CENTER_VERTICAL);
+        previewBox.setPadding(dp(14), dp(12), dp(14), dp(12));
+        GradientDrawable pbg = new GradientDrawable();
+        pbg.setColor(bgTile);
+        pbg.setCornerRadius(dp(18));
+        if (isAmoled) pbg.setStroke(Math.max(1, dp(1) / 2), 0x24FFFFFF);
+        previewBox.setBackground(pbg);
+        LinearLayout.LayoutParams pvLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        pvLp.bottomMargin = dp(8);
+
+        FrameLayout pvIcon = new FrameLayout(this);
+        GradientDrawable pvIbg = new GradientDrawable();
+        pvIbg.setShape(GradientDrawable.OVAL);
+        pvIbg.setColor(primaryContainer);
+        pvIcon.setBackground(pvIbg);
+        ImageView pvIv = new ImageView(this);
+        pvIv.setImageResource(R.drawable.ic_sec_theme);
+        pvIv.setColorFilter(onPrimaryContainer);
+        pvIcon.addView(pvIv, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+        LinearLayout.LayoutParams pviLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        pviLp.rightMargin = dp(12);
+        previewBox.addView(pvIcon, pviLp);
+
+        LinearLayout pvTextCol = new LinearLayout(this);
+        pvTextCol.setOrientation(LinearLayout.VERTICAL);
+        TextView pvTitle = new TextView(this);
+        pvTitle.setText(tr("लाइव थीम प्रीव्यू", "Live Theme Preview"));
+        pvTitle.setTextSize(13f);
+        pvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        pvTitle.setTextColor(textPrimary);
+        pvTextCol.addView(pvTitle);
+        TextView pvSub = new TextView(this);
+        pvSub.setText((isAmoled ? "AMOLED" : (isDark ? tr("डार्क मोड", "Dark Mode") : tr("लाइट मोड", "Light Mode")))
+                + " • " + (isHi ? "हिंदी" : "English"));
+        pvSub.setTextSize(11f);
+        pvSub.setTextColor(textSub);
+        pvTextCol.addView(pvSub);
+        previewBox.addView(pvTextCol, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView pvBadge = new TextView(this);
+        pvBadge.setText("98%");
+        pvBadge.setTextSize(12f);
+        pvBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        pvBadge.setTextColor(onPrimaryContainer);
+        pvBadge.setPadding(dp(10), dp(5), dp(10), dp(5));
+        GradientDrawable pvBbg = new GradientDrawable();
+        pvBbg.setColor(primaryContainer);
+        pvBbg.setCornerRadius(dp(12));
+        pvBadge.setBackground(pvBbg);
+        previewBox.addView(pvBadge);
+        appearCard.addView(previewBox, pvLp);
         addSwitchRow(appearCard, tr("Dynamic Color (Material You)", "Dynamic Color (Material You)"),
                 tr("Android 12+ पर वॉलपेपर के अनुसार ऐप के रंग बदलें", "Adapt app colors to wallpaper on Android 12+"),
                 Prefs.DYNAMIC_COLOR_ENABLED, this::recreatePreservingState);
@@ -1796,8 +1913,8 @@ public class MainActivity extends AppCompatActivity {
                 tr("डार्क मोड में गहरा शुद्ध काला बैकग्राउंड (AMOLED स्क्रीन की बैटरी बचत)",
                    "True #000000 black surfaces in dark mode for AMOLED displays"),
                 Prefs.AMOLED_DARK_MODE, () -> {
-                    if (prefs.getBoolean(Prefs.AMOLED_DARK_MODE, false) && !prefs.getBoolean(Prefs.DARK_MODE, false)) {
-                        prefs.edit().putBoolean(Prefs.DARK_MODE, true).apply();
+                    if (prefs.getBoolean(Prefs.AMOLED_DARK_MODE, false) && !Prefs.isDark(this)) {
+                        Prefs.setThemeMode(this, 2);
                     }
                     recreatePreservingState();
                 });
@@ -1868,7 +1985,7 @@ public class MainActivity extends AppCompatActivity {
 
         // 2. Dedicated Advanced Voice Settings (TTS) Card
         LinearLayout ttsCard = addCard(col, dp(18), dp(16), dp(14));
-        addCardHeader(ttsCard, tr("🎙 वॉयस सेटिंग्स (TTS)", "🎙 Voice Settings (TTS)"),
+        addCardHeader(ttsCard, tr("वॉयस सेटिंग्स (TTS)", "Voice Settings (TTS)"),
                 tr("आवाज़ का चुनाव, स्पीड, पिच और फोर्स स्पीकर", "Voice picker, speed, pitch, test & force speaker"));
 
         voiceLabel = new TextView(this);
@@ -1877,7 +1994,7 @@ public class MainActivity extends AppCompatActivity {
         updateVoiceLabel();
         ttsCard.addView(voiceLabel);
 
-        MaterialButton pickVoiceBtn = makePillOutlinedButton(tr("🗣 आवाज़ का चुनाव (पुरुष / महिला)", "🗣 Choose Voice (Male / Female)"));
+        MaterialButton pickVoiceBtn = makePillOutlinedButton(tr("आवाज़ का चुनाव (पुरुष / महिला)", "Choose Voice (Male / Female)"));
         pickVoiceBtn.setOnClickListener(v -> showVoicePickerDialog());
         ttsCard.addView(pickVoiceBtn);
 
@@ -1937,7 +2054,7 @@ public class MainActivity extends AppCompatActivity {
         vibBtn.setOnClickListener(v -> showVibPatternDialog());
         custCard.addView(vibBtn);
 
-        MaterialButton notifBtn = makePillOutlinedButton(tr("🔔 नोटिफिकेशन कंट्रोल खोलें", "🔔 Open Notification Controls"));
+        MaterialButton notifBtn = makePillOutlinedButton(tr("नोटिफिकेशन कंट्रोल खोलें", "Open Notification Controls"));
         notifBtn.setOnClickListener(v -> openNotificationSettings());
         custCard.addView(notifBtn);
         LinearLayout custAdv = addAdvancedDrawer(custCard);
@@ -2182,9 +2299,13 @@ public class MainActivity extends AppCompatActivity {
         bottomMargin = Math.min(bottomMargin, dp(6));
         MaterialCardView card = new MaterialCardView(this);
         card.setCardBackgroundColor(bgCard);
-        card.setStrokeColor(strokeClr);
-        card.setStrokeWidth(dp(1));
-        card.setRadius(dp(26)); // Material 3 expressive rounded corners (26dp)
+        if (isAmoled) {
+            card.setStrokeColor(0x24FFFFFF);
+            card.setStrokeWidth(Math.max(1, dp(1) / 2));
+        } else {
+            card.setStrokeWidth(0);
+        }
+        card.setRadius(dp(22));
         card.setCardElevation(0);
 
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
@@ -2290,11 +2411,11 @@ public class MainActivity extends AppCompatActivity {
     private View makeTileWithIcon(int iconRes, String label, TextView valTv, TextView subTv, int rightMargin, int leftMargin) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(11), dp(6), dp(11), dp(6));
+        box.setPadding(dp(12), dp(8), dp(12), dp(8));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(bgCard);
-        bg.setCornerRadius(dp(18));
-        bg.setStroke(dp(1), strokeClr);
+        bg.setCornerRadius(dp(20));
+        if (isAmoled) bg.setStroke(Math.max(1, dp(1) / 2), 0x24FFFFFF);
         box.setBackground(bg);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
@@ -2306,12 +2427,19 @@ public class MainActivity extends AppCompatActivity {
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
+        FrameLayout badge = new FrameLayout(this);
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setShape(GradientDrawable.OVAL);
+        badgeBg.setColor(primaryContainer);
+        badge.setBackground(badgeBg);
         ImageView iv = new ImageView(this);
         iv.setImageResource(iconRes);
-        iv.setColorFilter(accentPrimary);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(14), dp(14));
-        ilp.rightMargin = dp(5);
-        topRow.addView(iv, ilp);
+        iv.setColorFilter(onPrimaryContainer);
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(13), dp(13), Gravity.CENTER);
+        badge.addView(iv, ilp);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        blp.rightMargin = dp(6);
+        topRow.addView(badge, blp);
 
         TextView lbl = new TextView(this);
         lbl.setText(label);
@@ -2322,17 +2450,74 @@ public class MainActivity extends AppCompatActivity {
         box.addView(topRow);
 
         valTv.setText("--");
-        valTv.setTextSize(14.5f);
+        valTv.setTextSize(15.5f);
         valTv.setTypeface(Typeface.DEFAULT_BOLD);
         valTv.setTextColor(textPrimary);
-        valTv.setPadding(0, dp(2), 0, dp(1));
+        valTv.setPadding(0, dp(3), 0, dp(1));
         box.addView(valTv);
 
         subTv.setText("");
         subTv.setTextSize(9.5f);
-        subTv.setTextColor(accentPrimary);
+        subTv.setTextColor(textSub);
         box.addView(subTv);
         return box;
+    }
+
+    private View makeStatusPill(String text, boolean highlight) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(10.5f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(highlight ? onPrimaryContainer : textSub);
+        tv.setPadding(dp(10), dp(4), dp(10), dp(4));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(highlight ? primaryContainer : bgTile);
+        bg.setCornerRadius(dp(14));
+        tv.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(6);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private View makeBackupActionCard(int iconRes, String title, Runnable onClick) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(10), dp(14), dp(10), dp(14));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(bgTile);
+        bg.setCornerRadius(dp(18));
+        if (isAmoled) bg.setStroke(Math.max(1, dp(1) / 2), 0x24FFFFFF);
+        card.setBackground(bg);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> onClick.run());
+
+        FrameLayout badge = new FrameLayout(this);
+        GradientDrawable bbg = new GradientDrawable();
+        bbg.setShape(GradientDrawable.OVAL);
+        bbg.setColor(primaryContainer);
+        badge.setBackground(bbg);
+        ImageView iv = new ImageView(this);
+        iv.setImageResource(iconRes);
+        iv.setColorFilter(onPrimaryContainer);
+        badge.addView(iv, new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        blp.bottomMargin = dp(8);
+        card.addView(badge, blp);
+
+        TextView tv = new TextView(this);
+        tv.setText(title);
+        tv.setTextSize(12f);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(textPrimary);
+        tv.setGravity(Gravity.CENTER);
+        tv.setMaxLines(2);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        card.addView(tv);
+        return card;
     }
 
     private void addAlertModeSelector(LinearLayout parent, String type, String searchTitle) {
@@ -2801,7 +2986,7 @@ public class MainActivity extends AppCompatActivity {
         vlp.topMargin = dp(8);
         box.addView(vibBtn, vlp);
 
-        MaterialButton voiceBtn = makePillOutlinedButton(tr("🗣️ टीटीएस वॉइस सुनकर जाँचें", "🗣️ Test TTS Voice & Tone"));
+        MaterialButton voiceBtn = makePillOutlinedButton(tr("️ टीटीएस वॉइस सुनकर जाँचें", "️ Test TTS Voice & Tone"));
         voiceBtn.setOnClickListener(v -> VoiceGuideManager.speakNow(this,
                 tr("चार्ज अलार्म नोटिफिकेशन और आवाज़ पूरी तरह सक्रिय है।",
                    "ChargeAlarm notification sound and voice alert are active.")));
@@ -3223,7 +3408,7 @@ public class MainActivity extends AppCompatActivity {
     private void startLocalStorageBackupDialog() {
         String[] opts = new String[]{
                 tr("त्वरित लोकल बैकअप (ऐप फ़ाइल मैनेजर में सेव करें)", "Quick Local Backup (Save in App Manager)"),
-                tr("📁 फोन के किसी भी फ़ोल्डर में सेव करें (Download / Documents)", "📁 Save to Phone Folder (Downloads / Documents)")
+                tr("फोन के किसी भी फ़ोल्डर में सेव करें (Download / Documents)", "Save to Phone Folder (Downloads / Documents)")
         };
         new AlertDialog.Builder(this)
                 .setTitle(tr("लोकल स्टोरेज बैकअप", "Local Storage Backup"))
@@ -3250,7 +3435,7 @@ public class MainActivity extends AppCompatActivity {
     private void showSmartRestoreChooserDialog() {
         String[] opts = new String[]{
                 tr("Google Drive से रीस्टोर करें (Drive फ़ाइल चुनें)", "Restore from Google Drive"),
-                tr("📁 लोकल स्टोरेज से रीस्टोर करें (फ़ोन फ़ोल्डर से चुनें)", "📁 Restore from Local Storage"),
+                tr("लोकल स्टोरेज से रीस्टोर करें (फ़ोन फ़ोल्डर से चुनें)", "Restore from Local Storage"),
                 tr("सेव किए गए लोकल बैकअप से 1-टैप रीस्टोर", "1-Tap Restore from Managed Local Backups")
         };
         new AlertDialog.Builder(this)
@@ -3292,7 +3477,7 @@ public class MainActivity extends AppCompatActivity {
                 .setItems(labels, (d, idx) -> {
                     File chosen = files[idx];
                     String[] actions = new String[]{
-                            tr("🔄 इस बैकअप से रीस्टोर करें", "🔄 Restore This Backup"),
+                            tr("इस बैकअप से रीस्टोर करें", "Restore This Backup"),
                             tr("Google Drive पर अपलोड करें", "Upload to Google Drive"),
                             tr("यह फ़ाइल डिलीट करें", "Delete This File")
                     };
@@ -3303,8 +3488,8 @@ public class MainActivity extends AppCompatActivity {
                                     try {
                                         int c = CloudBackupManager.importFromFile(this, chosen);
                                         Toast.makeText(this,
-                                                tr("🔄 रीस्टोर सफल (" + c + " आइटम) — ऐप अपडेट हो रहा है",
-                                                   "🔄 Restored (" + c + " items) — refreshing"),
+                                                tr("रीस्टोर सफल (" + c + " आइटम) — ऐप अपडेट हो रहा है",
+                                                   "Restored (" + c + " items) — refreshing"),
                                                 Toast.LENGTH_LONG).show();
                                         recreatePreservingState();
                                     } catch (Exception e) {
@@ -3401,6 +3586,7 @@ public class MainActivity extends AppCompatActivity {
         Runnable closeTestCenter = () -> {
             testCenterRoot.setVisibility(View.GONE);
             monitorMainScroll.setVisibility(View.VISIBLE);
+            if (mainTopBar != null) mainTopBar.setVisibility(View.VISIBLE);
             activeSubPageCloseAction = null;
             if ("__TEST_CENTER__".equals(savedSubSectionKey)) savedSubSectionKey = null;
             monitorMainScroll.post(() -> monitorMainScroll.scrollTo(0, savedMonScrollY));
@@ -3416,30 +3602,26 @@ public class MainActivity extends AppCompatActivity {
             }
         };
 
-        GradientDrawable topBarBg = new GradientDrawable();
-        topBarBg.setColor(bgCard);
-        topBarBg.setCornerRadius(dp(18));
-        topBarBg.setStroke(dp(1), strokeClr);
-        topRow.setBackground(topBarBg);
-        topRow.setPadding(dp(10), dp(10), dp(12), dp(10));
+        if (mainTopBar != null) mainTopBar.setVisibility(View.GONE);
+        topRow.setBackgroundColor(bgMain);
+        topRow.setPadding(dp(12), dp(8) + systemBarTopInset, dp(16), dp(10));
+        trLp.setMargins(0, 0, 0, 0);
 
-        TextView backBtn = new TextView(this);
-        backBtn.setText(tr("← वापस", "← Back"));
-        backBtn.setTextSize(13.5f);
-        backBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        backBtn.setTextColor(onPrimaryContainer);
-        backBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+        ImageView backBtn = new ImageView(this);
+        backBtn.setImageResource(R.drawable.ic_ui_back);
+        backBtn.setColorFilter(textPrimary);
+        backBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
+        backBtn.setContentDescription(tr("वापस", "Back"));
         GradientDrawable backBg = new GradientDrawable();
-        backBg.setColor(primaryContainer);
-        backBg.setCornerRadius(dp(20));
-        backBg.setStroke(dp(1), accentPrimary);
+        backBg.setShape(GradientDrawable.OVAL);
+        backBg.setColor(bgCard);
         backBtn.setBackground(backBg);
         backBtn.setOnClickListener(v -> closeTestCenter.run());
-        topRow.addView(backBtn);
+        topRow.addView(backBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
         TextView titleTv = new TextView(this);
         titleTv.setText(tr("टेस्ट सेंटर", "Test Center"));
-        titleTv.setTextSize(16.5f);
+        titleTv.setTextSize(18f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(textPrimary);
         titleTv.setPadding(dp(12), 0, dp(4), 0);
@@ -3704,34 +3886,30 @@ public class MainActivity extends AppCompatActivity {
         subPageBar.setOrientation(LinearLayout.HORIZONTAL);
         subPageBar.setGravity(Gravity.CENTER_VERTICAL);
         subPageBar.setVisibility(View.GONE);
-        GradientDrawable barBg = new GradientDrawable();
-        barBg.setColor(bgCard);
-        barBg.setCornerRadius(dp(18));
-        barBg.setStroke(dp(1), strokeClr);
-        subPageBar.setBackground(barBg);
-        subPageBar.setPadding(dp(10), dp(10), dp(12), dp(10));
+        subPageBar.setBackgroundColor(bgMain);
+        subPageBar.setPadding(dp(12), dp(8) + systemBarTopInset, dp(16), dp(10));
+        subTopBars.add(subPageBar);
         LinearLayout.LayoutParams spbLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        spbLp.setMargins(dp(14), dp(6), dp(14), dp(6));
 
-        TextView backChip = new TextView(this);
-        backChip.setText(tr("← वापस", "← Back"));
-        backChip.setTextSize(13.5f);
-        backChip.setTypeface(Typeface.DEFAULT_BOLD);
-        backChip.setTextColor(onPrimaryContainer);
-        backChip.setPadding(dp(14), dp(8), dp(14), dp(8));
+        ImageView backChip = new ImageView(this);
+        backChip.setImageResource(R.drawable.ic_ui_back);
+        backChip.setColorFilter(textPrimary);
+        backChip.setPadding(dp(10), dp(10), dp(10), dp(10));
+        backChip.setContentDescription(tr("वापस", "Back"));
         GradientDrawable backBg = new GradientDrawable();
-        backBg.setColor(primaryContainer);
-        backBg.setCornerRadius(dp(20));
-        backBg.setStroke(dp(1), accentPrimary);
+        backBg.setShape(GradientDrawable.OVAL);
+        backBg.setColor(bgCard);
         backChip.setBackground(backBg);
-        subPageBar.addView(backChip);
+        subPageBar.addView(backChip, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
         TextView subPageTitle = new TextView(this);
-        subPageTitle.setTextSize(16.5f);
+        subPageTitle.setTextSize(18f);
         subPageTitle.setTypeface(Typeface.DEFAULT_BOLD);
         subPageTitle.setTextColor(textPrimary);
         subPageTitle.setPadding(dp(12), 0, dp(4), 0);
+        subPageTitle.setMaxLines(1);
+        subPageTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         subPageBar.addView(subPageTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         tabShell.addView(subPageBar, spbLp);
@@ -3754,7 +3932,10 @@ public class MainActivity extends AppCompatActivity {
 
         final Runnable closeSubPage = () -> {
             if (openedChildRef[0] == null) return;
+            VoiceGuideManager.stop();
             subPageBar.setVisibility(View.GONE);
+            if (mainTopBar != null) mainTopBar.setVisibility(View.VISIBLE);
+            if (tabId == R.id.nav_history && histSegBar != null) histSegBar.setVisibility(View.VISIBLE);
             if (openedBodyRef[0] != null) openedBodyRef[0].setVisibility(View.GONE);
             if (openedArrowRef[0] != null) openedArrowRef[0].setVisibility(View.VISIBLE);
             if (openedHeaderRef[0] != null) openedHeaderRef[0].setVisibility(View.VISIBLE);
@@ -3874,7 +4055,11 @@ public class MainActivity extends AppCompatActivity {
                 if (arrowView != null) arrowView.setVisibility(View.GONE);
                 bodyBox.setVisibility(View.VISIBLE);
                 subPageTitle.setText(sectionTitle.isEmpty() ? tr("सेटिंग्स", "Settings") : sectionTitle);
+                subPageBar.setPadding(dp(12), dp(8) + systemBarTopInset, dp(16), dp(10));
                 subPageBar.setVisibility(View.VISIBLE);
+                if (mainTopBar != null) mainTopBar.setVisibility(View.GONE);
+                if (tabId == R.id.nav_history && histSegBar != null) histSegBar.setVisibility(View.GONE);
+                if (tabId == R.id.nav_safety && speedBanner != null) speedBanner.setVisibility(View.GONE);
 
                 openedChildRef[0] = child;
                 openedBodyRef[0] = bodyBox;
@@ -4160,7 +4345,7 @@ public class MainActivity extends AppCompatActivity {
         }
         if (histSegAlertsBtn != null) {
             String badge = alertCnt > 0 ? (" (" + alertCnt + ")") : "";
-            histSegAlertsBtn.setText(tr("🛡️ डिटेक्शन अलर्ट", "🛡️ Detection Alerts") + badge);
+            histSegAlertsBtn.setText(tr("डिटेक्शन अलर्ट", "Detection Alerts") + badge);
             GradientDrawable bg1 = new GradientDrawable();
             bg1.setCornerRadius(dp(16));
             bg1.setColor(subTab == 1 ? accentPrimary : 0x00000000);
@@ -4204,35 +4389,37 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updateActiveDashboard() {
-        if (activeDashSafety == null) return;
+        if (activeDashPillsRow == null) return;
         try {
-            StringBuilder s = new StringBuilder();
-            if (prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false)) s.append(tr("मोशन ✓  ", "Motion ✓  "));
-            if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) s.append(tr("एंटी-थेफ्ट ✓  ", "Anti-Theft ✓  "));
-            if (prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true)) s.append(tr("लॉक-ओनली ✓  ", "Lock-Only ✓  "));
-            if (prefs.getBoolean(Prefs.INTRUDER_SELFIE_ENABLED, false)) s.append(tr("सेल्फी ✓", "Selfie ✓"));
-            activeDashSafety.setText(tr("सुरक्षा: ", "Safety: ")
-                    + (s.length() > 0 ? s.toString().trim() : tr("कोई सुरक्षा चालू नहीं", "None active")));
-
-            StringBuilder a = new StringBuilder();
+            activeDashPillsRow.removeAllViews();
             if (prefs.getBoolean(Prefs.MONITOR_ENABLED, true)) {
-                a.append(tr("टारगेट ", "Target ")).append(Prefs.effectiveTargetPercent(this)).append("% ✓  ");
+                activeDashPillsRow.addView(makeStatusPill(tr("टारगेट ", "Target ") + Prefs.effectiveTargetPercent(this) + "%", true));
             }
-            if (prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true)) a.append(tr("फुल 100% ✓  ", "Full 100% ✓  "));
-            if (prefs.getBoolean(Prefs.CUSTOM_ALERTS_ENABLED, true)) a.append(tr("कस्टम % ✓  ", "Custom % ✓  "));
-            if (prefs.getBoolean(Prefs.TEMP_WARNING_ENABLED, true)) a.append(tr("ओवरहीट ✓", "Overheat ✓"));
-            activeDashAlarms.setText(tr("अलार्म: ", "Alarms: ")
-                    + (a.length() > 0 ? a.toString().trim() : tr("बंद", "Off")));
-
-            boolean vOn = prefs.getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true);
-            String g = Prefs.formatUserGreeting(this);
-            String vTxt = vOn
-                    ? (tr("वॉइस अलर्ट चालू", "Voice On")
-                        + (g.isEmpty() ? "" : " (" + g + ")")
-                        + (prefs.getBoolean(Prefs.PLUG_VOICE_ENABLED, true) ? tr(" • प्लग अलर्ट ✓", " • Plug ✓") : "")
-                        + (VoiceGuideManager.isEnabled(this) ? tr(" • गाइड ✓", " • Guide ✓") : ""))
-                    : tr("वॉइस अलर्ट बंद", "Voice Off");
-            activeDashVoice.setText(tr("वॉइस: ", "Voice: ") + vTxt);
+            if (prefs.getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) {
+                activeDashPillsRow.addView(makeStatusPill(tr("वॉइस ऑन", "Voice On"), true));
+            }
+            if (prefs.getBoolean(Prefs.PUBLIC_GUARD_ACTIVE, false)) {
+                activeDashPillsRow.addView(makeStatusPill(tr("पब्लिक गार्ड", "Public Guard"), true));
+            } else {
+                if (prefs.getBoolean(Prefs.ANTITHEFT_ENABLED, false)) {
+                    activeDashPillsRow.addView(makeStatusPill(tr("एंटी-थेफ्ट", "Anti-Theft"), false));
+                }
+                if (prefs.getBoolean(Prefs.MOTION_ALARM_ENABLED, false)) {
+                    activeDashPillsRow.addView(makeStatusPill(tr("मोशन", "Motion"), false));
+                }
+            }
+            if (prefs.getBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true)) {
+                activeDashPillsRow.addView(makeStatusPill(tr("लॉक-ओनली", "Lock-Only"), false));
+            }
+            if (prefs.getBoolean(Prefs.TEMP_WARNING_ENABLED, true)) {
+                activeDashPillsRow.addView(makeStatusPill(tr("ओवरहीट", "Overheat"), false));
+            }
+            if (prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true)) {
+                activeDashPillsRow.addView(makeStatusPill(tr("फुल 100%", "Full 100%"), false));
+            }
+            if (activeDashPillsRow.getChildCount() == 0) {
+                activeDashPillsRow.addView(makeStatusPill(tr("स्टैंडबाय", "Standby"), false));
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -4303,7 +4490,7 @@ public class MainActivity extends AppCompatActivity {
                 : (hasPerm
                     ? tr("100% लोकल • गैलरी: Pictures/ChargeAlarm • कुल फोटो: " + entries.size(),
                          "100% Local • Gallery: Pictures/ChargeAlarm • Saved: " + entries.size())
-                    : tr("⚠️ कैमरा अनुमति आवश्यक है — टॉगल दोबारा ऑन करें", "⚠️ Camera permission required — re-enable toggle"));
+                    : tr("कैमरा अनुमति आवश्यक है — टॉगल दोबारा ऑन करें", "Camera permission required — re-enable toggle"));
         intruderCountPill.setText(permNote);
         intruderCountPill.setTextColor(enabled && !hasPerm ? ACCENT_AMBER : textPrimary);
         intruderLogContainer.removeAllViews();
@@ -4363,7 +4550,7 @@ public class MainActivity extends AppCompatActivity {
         box.addView(full, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(320)));
         TextView meta = new TextView(this);
         meta.setText((isHi ? e.reasonHi : e.reasonEn) + "\n" + e.formattedTime()
-                + "\n" + tr("📁 गैलरी में सेव्ड: Pictures/ChargeAlarm (केवल इस फोन पर लोकल)", "📁 Saved in Gallery: Pictures/ChargeAlarm (Local only)"));
+                + "\n" + tr("गैलरी में सेव्ड: Pictures/ChargeAlarm (केवल इस फोन पर लोकल)", "Saved in Gallery: Pictures/ChargeAlarm (Local only)"));
         meta.setTextSize(12.5f); meta.setPadding(0, dp(10), 0, 0);
         box.addView(meta);
         new AlertDialog.Builder(this)
@@ -4444,7 +4631,7 @@ public class MainActivity extends AppCompatActivity {
                         "Complete at least one charging session to unlock 30-day monthly habit insights."));
             } else {
                 String heatNote = ms.overheatCount > 0
-                        ? tr(" • ⚠️ " + ms.overheatCount + " बार ओवरहीट", " • ⚠️ " + ms.overheatCount + " overheat events")
+                        ? tr(" • " + ms.overheatCount + " बार ओवरहीट", " • " + ms.overheatCount + " overheat events")
                         : tr(" • तापमान सुरक्षित रहा", " • Thermal health stayed safe");
                 monthlyInsightText.setText(tr(
                         "मासिक औसत गेन +" + ms.avgGainPct + "% प्रति सेशन रहा (" + ms.sessionCount + " सेशन, " + ms.idleCount + " आइडल चक्र)" + heatNote + "।",
@@ -4536,6 +4723,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacksAndMessages(null);
+        VoiceGuideManager.stop();
     }
 
     private String formatMins(int m) {
@@ -4552,7 +4740,7 @@ public class MainActivity extends AppCompatActivity {
         int etaTarget = b.estimatedMinutesToTarget(target);
         int etaFull = b.estimatedMinutesToTarget(100);
 
-        String schedTag = Prefs.isInScheduleWindow(this) ? " 📅" : "";
+        String schedTag = Prefs.isInScheduleWindow(this) ? "" : "";
         String sub = b.charging ? (tr("टारगेट: ", "Target: ") + target + "%" + schedTag) : (prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false) ? tr("ज़ीरो-रैम आइडल", "Zero-RAM Idle") : tr("चार्जर नहीं लगा", "Not Charging"));
         gaugeView.update(b.percent, target, b.charging, sub);
         updateActiveDashboard();
@@ -4578,14 +4766,15 @@ public class MainActivity extends AppCompatActivity {
 
         // Fast Charging Detector Live Banner
         if (speedBanner != null) {
-            if (prefs.getBoolean(Prefs.FAST_CHARGE_DETECTOR_ENABLED, true)) {
+            boolean inSafetySub = (currentTabId == R.id.nav_safety && activeSubPageCloseAction != null);
+            if (!inSafetySub && prefs.getBoolean(Prefs.FAST_CHARGE_DETECTOR_ENABLED, true)) {
                 { if (speedBanner != null) speedBanner.setVisibility(View.VISIBLE); }
                 GradientDrawable sbg = new GradientDrawable();
                 sbg.setCornerRadius(dp(20));
                 if (!b.charging) {
                     sbg.setColor(bgTile);
                     sbg.setStroke(dp(1), strokeClr);
-                    { if (speedBanner != null) speedBanner.setText(tr("⚡ फास्ट चार्जिंग डिटेक्टर तैयार — चार्जर जोड़ें", "⚡ Fast Charging Detector Ready")); }
+                    { if (speedBanner != null) speedBanner.setText(tr("फास्ट चार्जिंग डिटेक्टर तैयार — चार्जर जोड़ें", "Fast Charging Detector Ready")); }
                     { if (speedBanner != null) speedBanner.setTextColor(textSub); }
                 } else if (b.wattageW >= 25.0) {
                     sbg.setColor(0x2610B981);
@@ -4607,7 +4796,7 @@ public class MainActivity extends AppCompatActivity {
                 } else {
                     sbg.setColor(0x26EF4444);
                     sbg.setStroke(dp(1), ACCENT_RED);
-                    { if (speedBanner != null) speedBanner.setText(tr("⚠ धीमी चार्जिंग — कृपया केबल/एडॉप्टर जाँचें", "⚠ Slow Charging — Check Cable")); }
+                    { if (speedBanner != null) speedBanner.setText(tr("धीमी चार्जिंग — कृपया केबल/एडॉप्टर जाँचें", "Slow Charging — Check Cable")); }
                     { if (speedBanner != null) speedBanner.setTextColor(ACCENT_RED); }
                 }
                 { if (speedBanner != null) speedBanner.setBackground(sbg); }
@@ -4625,11 +4814,11 @@ public class MainActivity extends AppCompatActivity {
         statusPill.setBackground(pillBg);
         boolean devModePill = prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false);
         if (devModePill) {
-            { if (statusPill != null) statusPill.setText(active ? "⚡" : "0R"); }
+            { if (statusPill != null) statusPill.setText(active ? "" : "0R"); }
             { if (statusPill != null) statusPill.setTextColor(active ? ACCENT_GREEN : textSub); }
         }
         } else {
-            { if (statusPill != null) statusPill.setText(active ? "⚡" : "●"); }
+            { if (statusPill != null) statusPill.setText(active ? "" : "●"); }
             { if (statusPill != null) statusPill.setTextColor(active ? ACCENT_GREEN : textSub); }
         }
         { if (statusPill != null) statusPill.setTextColor(active ? ACCENT_GREEN : textSub); }
