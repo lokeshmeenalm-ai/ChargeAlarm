@@ -16,9 +16,11 @@ import java.util.Set;
 public class VoiceAnnouncer {
 
     private static volatile TextToSpeech activeEngine;
+    private static volatile long speakSessionId = 0L;
     private static final Handler activeHandler = new Handler(Looper.getMainLooper());
 
     public static void stopSpeaking() {
+        speakSessionId++;
         try { activeHandler.removeCallbacksAndMessages(null); } catch (Exception ignored) {}
         TextToSpeech eng = activeEngine;
         activeEngine = null;
@@ -84,11 +86,16 @@ public class VoiceAnnouncer {
         } catch (Exception ignored) {}
         if (context == null || text == null || text.isEmpty()) return;
         stopSpeaking();
+        final long mySession = ++speakSessionId;
         final Context appCtx = context.getApplicationContext();
         final TextToSpeech[] holder = new TextToSpeech[1];
 
         holder[0] = new TextToSpeech(appCtx, status -> {
             TextToSpeech engine = holder[0];
+            if (mySession != speakSessionId) {
+                safeShutdown(engine);
+                return;
+            }
             if (status == TextToSpeech.SUCCESS && engine != null) {
                 activeEngine = engine;
                 applySettings(appCtx, engine);
@@ -153,7 +160,8 @@ public class VoiceAnnouncer {
             return base;
         }
         String base = "Hello, your charger is connected. Charging has started.";
-        if (etaFull > 0) base += " Estimated time to full charge is about " + etaFull + " minutes.";
+        if (etaTarget > 0) base += " Estimated time to " + targetPct + " percent is about " + etaTarget + " minutes.";
+        else if (etaFull > 0) base += " Estimated time to full charge is about " + etaFull + " minutes.";
         return base;
     }
 
@@ -211,17 +219,21 @@ public class VoiceAnnouncer {
                 case "motion": return "सावधान! किसी ने आपका फोन हिलाया है। कृपया तुरंत जाँच करें।";
                 case "night_limit": return "कृपया ध्यान दें, स्मार्ट नाइट चार्जिंग सीमा " + value + " प्रतिशत तक पहुँच गई है। कृपया चार्ज बंद कर दें।";
                 case "milestone": return "बैटरी आपके कस्टम स्तर, " + value + " प्रतिशत तक पहुँच गई है।";
-                case "low": return lowBatteryText(c, value);
+                case "low": return "कृपया ध्यान दें, बैटरी कम होकर " + value + " प्रतिशत रह गई है, कृपया फोन को चार्ज पर लगा लें।";
                 case "test": return testVoiceSample(c);
                 default: return "बैटरी आपके निर्धारित स्तर, " + value + " प्रतिशत तक पहुँच गई है। कृपया चार्ज बंद कर दें।";
             }
         }
         switch (type) {
             case "full": return "Attention please, your battery is full. Please unplug the charger to stay safe.";
+            case "over": return "Attention please, your battery is overcharging past " + value + " percent. Please unplug the charger.";
             case "temp": return "Attention please, your battery is getting warm. Please check your phone.";
             case "theft": return "Alert! Your charger has been unplugged.";
             case "motion": return "Alert! Someone moved your phone while charging.";
-            case "low": return lowBatteryText(c, value);
+            case "night_limit": return "Attention please, smart night charging limit of " + value + " percent reached. Please turn off charging.";
+            case "milestone": return "Battery reached your custom alert level of " + value + " percent.";
+            case "low": return "Attention please, battery has dropped to " + value + " percent. Please connect your charger.";
+            case "test": return testVoiceSample(c);
             default: return "Battery reached your target level of " + value + " percent. Please turn off charging.";
         }
     }

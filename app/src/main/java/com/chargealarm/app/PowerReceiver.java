@@ -38,7 +38,7 @@ public class PowerReceiver extends BroadcastReceiver {
 
             Intent s = new Intent(context, BatteryMonitorService.class);
             s.setAction(BatteryMonitorService.ACTION_START);
-            ContextCompat.startForegroundService(context, s);
+            try { ContextCompat.startForegroundService(context, s); } catch (Throwable ignored) {}
 
             boolean autoOpen = Prefs.get(context).getBoolean(Prefs.AUTO_OPEN_ON_PLUG, true);
             if (autoOpen && canAutoLaunch(context)) {
@@ -59,7 +59,7 @@ public class PowerReceiver extends BroadcastReceiver {
             if (antitheft) {
                 Intent s = new Intent(context, BatteryMonitorService.class);
                 s.setAction(BatteryMonitorService.ACTION_THEFT);
-                ContextCompat.startForegroundService(context, s);
+                try { ContextCompat.startForegroundService(context, s); } catch (Throwable ignored) {}
             } else {
                 context.stopService(new Intent(context, BatteryMonitorService.class));
                 Prefs.get(context).edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();

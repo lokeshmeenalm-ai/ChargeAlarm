@@ -16,7 +16,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (BatteryInfo.read(context).charging) {
             Intent s = new Intent(context, BatteryMonitorService.class);
             s.setAction(BatteryMonitorService.ACTION_START);
-            ContextCompat.startForegroundService(context, s);
+            try { ContextCompat.startForegroundService(context, s); } catch (Throwable ignored) {}
         }
     }
 }

@@ -69,6 +69,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private AudioManager svcAudioManager;
     private AudioFocusRequest svcFocusRequest;
     private final Handler svcAlarmHandler = new Handler(Looper.getMainLooper());
+    private volatile long svcAlarmSessionId = 0L;
     private long motionWindowStart = 0L;
     private boolean sensorRegistered = false;
     private boolean targetFired, fullFired, overFired, tempFired, slowFired, motionFired, nightFired;
@@ -158,6 +159,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         sessionSaved = false;
         sessionStart = System.currentTimeMillis();
         lastRepeatTime = 0;
+        repeatCountFired = 0;
         sessionStartPct = b.percent;
         peakTempC = b.temperatureC;
         sessionPlug = b.plugText();
@@ -172,7 +174,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             registered = true;
         }
         syncMotionSensor();
-        startForeground(N_MONITOR, monitorNotification(b));
+        safeStartForeground(N_MONITOR, monitorNotification(b));
 
         if (!alreadyRunning) {
             if (prefs.getBoolean(Prefs.AUTO_BG_CLEAN_ENABLED, true)) {
@@ -316,7 +318,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             return;
         }
         int graceSec = Math.max(0, prefs.getInt(Prefs.ANTITHEFT_GRACE_SECONDS, 10));
-        startForeground(N_MONITOR, monitorNotification(b));
+        safeStartForeground(N_MONITOR, monitorNotification(b));
         if (graceSec <= 0) {
             theftFired = true;
             IntruderSelfieManager.captureSilently(this, "चार्जर हटाया गया (एंटी-थेफ्ट)", "Charger unplugged (Anti-Theft)");
@@ -339,7 +341,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                 BatteryInfo cur = BatteryInfo.read(BatteryMonitorService.this);
                 if (cur.charging) {
                     cancelGraceCountdown();
-                    startForeground(N_MONITOR, monitorNotification(cur));
+                    safeStartForeground(N_MONITOR, monitorNotification(cur));
                     return;
                 }
                 if (!Prefs.isDeviceLocked(BatteryMonitorService.this)) {
@@ -364,7 +366,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                         .setSmallIcon(R.drawable.ic_notification)
                         .setContentTitle(title).setContentText(body)
                         .setOngoing(true).setOnlyAlertOnce(true).build();
-                startForeground(N_MONITOR, n);
+                safeStartForeground(N_MONITOR, n);
                 graceRemaining--;
                 graceHandler.postDelayed(this, 1000L);
             }
@@ -378,6 +380,17 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                 motionWakeLock.release();
             }
         } catch (Exception ignored) {}
+    }
+
+    private void safeStartForeground(int id, Notification n) {
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                androidx.core.app.ServiceCompat.startForeground(this, id, n,
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(id, n);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void stopMonitoring() {
@@ -472,7 +485,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         }
 
         syncMotionSensor();
-        startForeground(N_MONITOR, monitorNotification(b));
+        safeStartForeground(N_MONITOR, monitorNotification(b));
 
         boolean monitor = prefs.getBoolean(Prefs.MONITOR_ENABLED, true);
         int target = Prefs.effectiveTargetPercent(this);
@@ -487,17 +500,18 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             }
         }
 
-        if (monitor && !targetFired && b.percent >= target) {
+        boolean fullEnabled = prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true);
+        if (fullEnabled && !fullFired && b.percent >= 100) {
+            fullFired = true;
+            if (target >= 100) targetFired = true;
+            autoDisarmSecurityIfAllowed();
+            lastRepeatTime = System.currentTimeMillis();
+            fireAlarm(100, "full");
+        } else if (monitor && !targetFired && b.percent >= target) {
             targetFired = true;
             autoDisarmSecurityIfAllowed();
             lastRepeatTime = System.currentTimeMillis();
             fireAlarm(b.percent, "charge");
-        }
-        if (prefs.getBoolean(Prefs.FULL_CHARGE_ALARM, true) && !fullFired && b.percent >= 100) {
-            fullFired = true;
-            autoDisarmSecurityIfAllowed();
-            lastRepeatTime = System.currentTimeMillis();
-            fireAlarm(100, "full");
         }
         int overStep = Math.max(2, Math.min(15, prefs.getInt(Prefs.OVERCHARGE_STEP_PCT, 5)));
         if (prefs.getBoolean(Prefs.OVERCHARGE_REMINDER, true) && targetFired && !overFired
@@ -528,9 +542,6 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             tempFired = false;
             if (prefs.getBoolean(Prefs.COOLDOWN_ALERT_ENABLED, true)) {
                 notifyCooldown(b.temperatureC);
-                if (!Prefs.isQuietNow(this)) {
-                    VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.cooldownText(this));
-                }
             }
         }
 
@@ -538,14 +549,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             for (int lvl : Prefs.getCustomAlertLevels(this)) {
                 if (lvl != target && lvl > sessionStartPct && b.percent >= lvl && !firedMilestones.contains(lvl)) {
                     firedMilestones.add(lvl);
-                    int customMode = prefs.getInt(Prefs.CUSTOM_ALERT_MODE, 0);
-                    if (customMode == 2) {
-                        if (!Prefs.isQuietNow(this)) {
-                            VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.alarmSpokenText(this, "milestone", lvl));
-                        }
-                    } else {
-                        fireAlarm(lvl, "milestone");
-                    }
+                    fireAlarm(lvl, "milestone");
                 }
             }
         }
@@ -588,11 +592,11 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                     .setSilent(true)
                     .setAutoCancel(true)
                     .build();
-            VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.cooldownText(this));
+            if (!Prefs.isQuietNow(this)) VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.cooldownText(this));
         } else if (cdMode == Prefs.ALERT_MODE_BOTH) {
-            VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.cooldownText(this));
+            if (!Prefs.isQuietNow(this)) VoiceAnnouncer.speakOnce(this, VoiceAnnouncer.cooldownText(this));
         }
-        getSystemService(NotificationManager.class).notify(N_COOLDOWN, n);
+        NotificationManager _nm = getSystemService(NotificationManager.class); if (_nm != null) _nm.notify(N_COOLDOWN, n);
     }
 
     private void notifySlowCharger(int ma) {
@@ -629,7 +633,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
         } else if (slowMode == Prefs.ALERT_MODE_BOTH) {
             VoiceAnnouncer.speakOnce(this, slowMsg);
         }
-        getSystemService(NotificationManager.class).notify(N_SLOW, n);
+        NotificationManager _nm = getSystemService(NotificationManager.class); if (_nm != null) _nm.notify(N_SLOW, n);
     }
 
     private void fireAlarm(int value, String type) {
@@ -691,7 +695,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                 .setAutoCancel(true)
                 .build();
 
-        getSystemService(NotificationManager.class).notify(N_ALARM, n);
+        NotificationManager _nm = getSystemService(NotificationManager.class); if (_nm != null) _nm.notify(N_ALARM, n);
 
         if (PowerReceiver.canAutoLaunch(this)) {
             try { startActivity(alarmIntent); } catch (Exception ignored) {}
@@ -750,7 +754,14 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
             if (uri != null) {
                 svcPlayer = new MediaPlayer();
-                svcPlayer.setDataSource(this, uri);
+                try {
+                    svcPlayer.setDataSource(this, uri);
+                } catch (Exception uriErr) {
+                    Uri fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                    if (fallback == null) fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                    if (fallback != null) svcPlayer.setDataSource(this, fallback);
+                    else throw uriErr;
+                }
                 svcPlayer.setAudioAttributes(new AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -786,7 +797,15 @@ public class BatteryMonitorService extends Service implements SensorEventListene
             boolean skipVoice = !playTts || ("milestone".equals(type) && alertMode == Prefs.ALERT_MODE_ALARM_ONLY);
             if (!skipVoice) {
                 final boolean isSecurity = "theft".equals(type) || "motion".equals(type);
-                svcTts = new TextToSpeech(getApplicationContext(), status -> {
+                final long myAlarmSession = ++svcAlarmSessionId;
+                final TextToSpeech[] ttsHolder = new TextToSpeech[1];
+                ttsHolder[0] = new TextToSpeech(getApplicationContext(), status -> {
+                    TextToSpeech eng = ttsHolder[0];
+                    if (myAlarmSession != svcAlarmSessionId) {
+                        try { if (eng != null) { eng.stop(); eng.shutdown(); } } catch (Exception ignored) {}
+                        return;
+                    }
+                    svcTts = eng;
                     if (status == TextToSpeech.SUCCESS && svcTts != null) {
                         VoiceAnnouncer.applySettings(this, svcTts);
                         try {
@@ -816,15 +835,19 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                         }
                         svcTts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "svc_alarm_tts");
                         if (isSecurity) {
+                            final long repMs = Math.max(4, Math.min(20, prefs.getInt(Prefs.SECURITY_TTS_REPEAT_SEC, 7))) * 1000L;
                             Runnable rep = new Runnable() {
                                 @Override public void run() {
-                                    if (svcTts != null) {
-                                        svcTts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "svc_alarm_tts_rep");
-                                        svcAlarmHandler.postDelayed(this, 7000L);
+                                    if (myAlarmSession != svcAlarmSessionId || svcTts == null) return;
+                                    if (Prefs.shouldSilenceForCall(BatteryMonitorService.this)) {
+                                        stopServiceAlarmPlayback();
+                                        return;
                                     }
+                                    try { svcTts.speak(msg, TextToSpeech.QUEUE_FLUSH, params, "svc_alarm_tts_rep"); } catch (Exception ignored) {}
+                                    svcAlarmHandler.postDelayed(this, repMs);
                                 }
                             };
-                            svcAlarmHandler.postDelayed(rep, 7000L);
+                            svcAlarmHandler.postDelayed(rep, repMs);
                         }
                     }
                 });
@@ -835,6 +858,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     }
 
     private void stopServiceAlarmPlayback() {
+        svcAlarmSessionId++;
         svcAlarmHandler.removeCallbacksAndMessages(null);
         try { if (svcPlayer != null) { if (svcPlayer.isPlaying()) svcPlayer.stop(); svcPlayer.release(); svcPlayer = null; } } catch (Exception ignored) { svcPlayer = null; }
         try { if (svcVibrator != null) { svcVibrator.cancel(); svcVibrator = null; } } catch (Exception ignored) { svcVibrator = null; }
@@ -850,15 +874,16 @@ public class BatteryMonitorService extends Service implements SensorEventListene
 
         int target = Prefs.effectiveTargetPercent(this);
         boolean hi = Prefs.isHindi(this);
-        String schedTag = Prefs.isInScheduleWindow(this) ? " • 📅" : "";
-        String text = String.format(Locale.US, "%d%% • %.1f°C • %s • Target %d%%%s",
-                b.percent, b.temperatureExactC, b.speedLabel(), target, schedTag);
+        String schedTag = Prefs.isInScheduleWindow(this) ? (hi ? " • शेड्यूल" : " • Sched") : "";
+        String wattTag = b.wattageW > 0.2 ? String.format(Locale.US, " • %.1fW", b.wattageW) : "";
+        String text = String.format(Locale.US, "%d%%%s • %.1f°C • %s • Target %d%%%s",
+                b.percent, wattTag, b.temperatureExactC, b.speedLabel(), target, schedTag);
         int eta = b.estimatedMinutesToTarget(target);
         if (eta > 0) text += " • ~" + eta + "m";
 
         NotificationCompat.Builder _nb = new NotificationCompat.Builder(this, CH_MONITOR)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(hi ? "⚡ चार्ज अलार्म चालू (हटाते ही बंद)" : "⚡ ChargeAlarm Active (Zero-RAM)")
+                .setContentTitle(hi ? "चार्ज अलार्म चालू (हटाते ही बंद)" : "ChargeAlarm Active (Zero-RAM)")
                 .setContentText(text)
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -883,8 +908,8 @@ public class BatteryMonitorService extends Service implements SensorEventListene
                     _nb.setStyle(new NotificationCompat.BigPictureStyle()
                             .bigPicture(_chart)
                             .setBigContentTitle(Prefs.isHindi(this)
-                                    ? ("⚡ स्मार्ट चार्जिंग विजेट • " + b.percent + "%")
-                                    : ("⚡ Smart Charging Widget • " + b.percent + "%"))
+                                    ? ("स्मार्ट चार्जिंग विजेट • " + b.percent + "%")
+                                    : ("Smart Charging Widget • " + b.percent + "%"))
                             .setSummaryText(Prefs.isHindi(this)
                                     ? ("तापमान, फुल ETA व सुरक्षा स्थिति ग्राफ")
                                     : ("Temp, Full ETA & Protection Status Graph")));
@@ -897,6 +922,7 @@ public class BatteryMonitorService extends Service implements SensorEventListene
     private void createChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager m = getSystemService(NotificationManager.class);
+            if (m == null) return;
             m.createNotificationChannel(new NotificationChannel(
                     CH_MONITOR, "Charging Monitor", NotificationManager.IMPORTANCE_LOW));
             NotificationChannel alarm = new NotificationChannel(

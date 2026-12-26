@@ -54,6 +54,7 @@ public class AlarmActivity extends AppCompatActivity {
     private String cameraId;
     private boolean torchOn;
     private float volume = 0.15f;
+    private volatile boolean ttsDucking = false;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable volumeUp, torchBlink, autoStop;
@@ -208,7 +209,7 @@ public class AlarmActivity extends AppCompatActivity {
         innerBg.setColor(0xFF131C31);
         innerBg.setStroke(dp(3), accent);
         badge.setBackground(innerBg);
-        badge.setText("temp".equals(type) ? (value + "°C") : ("motion".equals(type) ? "⚠" : (value + "%")));
+        badge.setText("temp".equals(type) ? (value + "°C") : ("motion".equals(type) ? "!" : (value + "%")));
         badge.setTextSize(38);
         badge.setTextColor(0xFFF8FAFC);
         badge.setTypeface(Typeface.DEFAULT_BOLD);
@@ -241,8 +242,10 @@ public class AlarmActivity extends AppCompatActivity {
                     .canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS;
             if (canUseDeviceLock) {
                 MaterialButton bioBtn = new MaterialButton(this);
-                bioBtn.setText(hi ? "🔓 फोन लॉक से अनलॉक करें (फिंगरप्रिंट / फेस / PIN)"
-                        : "🔓 Unlock with Phone Lock (Fingerprint / Face / PIN)");
+                bioBtn.setText(hi ? "फोन लॉक से अनलॉक करें (फिंगरप्रिंट / फेस / PIN)"
+                        : "Unlock with Phone Lock (Fingerprint / Face / PIN)");
+                bioBtn.setIconResource(R.drawable.ic_ui_unlock);
+                bioBtn.setIconTint(ColorStateList.valueOf(0xFFFFFFFF));
                 bioBtn.setTextSize(15);
                 bioBtn.setCornerRadius(dp(28));
                 bioBtn.setBackgroundTintList(ColorStateList.valueOf(0xFF10B981));
@@ -287,6 +290,7 @@ public class AlarmActivity extends AppCompatActivity {
                     }
                     finish();
                 } else {
+                try { new ChargeHistoryStore(this).addSecurityAlert("wrong_pin", BatteryInfo.read(this).percent); } catch (Exception ignored) {}
                 IntruderSelfieManager.captureSilently(this, "गलत PIN प्रयास", "Wrong PIN attempt");
                     Toast.makeText(this, hi ? "गलत PIN! फिर से प्रयास करें" : "Wrong PIN! Try again", Toast.LENGTH_SHORT).show();
                 }
@@ -363,6 +367,10 @@ public class AlarmActivity extends AppCompatActivity {
         if (aMode != Prefs.ALERT_MODE_TTS_ONLY && !Prefs.get(this).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
         final boolean isSecurity = "theft".equals(type) || "motion".equals(type);
         tts = new TextToSpeech(getApplicationContext(), status -> {
+            if (isFinishing() || isDestroyed()) {
+                try { if (tts != null) { tts.stop(); tts.shutdown(); tts = null; } } catch (Exception ignored) {}
+                return;
+            }
             if (status == TextToSpeech.SUCCESS && tts != null) {
                 VoiceAnnouncer.applySettings(this, tts);
                 try {
@@ -379,12 +387,15 @@ public class AlarmActivity extends AppCompatActivity {
                     try {
                         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
                             @Override public void onStart(String utteranceId) {
+                                ttsDucking = true;
                                 try { if (player != null) player.setVolume(volume * 0.28f, volume * 0.28f); } catch (Exception ignored) {}
                             }
                             @Override public void onDone(String utteranceId) {
+                                ttsDucking = false;
                                 try { if (player != null) player.setVolume(volume, volume); } catch (Exception ignored) {}
                             }
                             @Override public void onError(String utteranceId) {
+                                ttsDucking = false;
                                 try { if (player != null) player.setVolume(volume, volume); } catch (Exception ignored) {}
                             }
                         });
@@ -426,7 +437,14 @@ public class AlarmActivity extends AppCompatActivity {
             if (uri == null) uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
 
             player = new MediaPlayer();
-            player.setDataSource(this, uri);
+            try {
+                player.setDataSource(this, uri);
+            } catch (Exception uriErr) {
+                Uri fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
+                if (fallback == null) fallback = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+                if (fallback != null) player.setDataSource(this, fallback);
+                else throw uriErr;
+            }
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(forceSpeaker ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
@@ -438,7 +456,8 @@ public class AlarmActivity extends AppCompatActivity {
                 volumeUp = new Runnable() {
                     @Override public void run() {
                         volume = Math.min(1f, volume + 0.1f);
-                        if (player != null) player.setVolume(volume, volume);
+                        float applied = ttsDucking ? (volume * 0.28f) : volume;
+                        try { if (player != null) player.setVolume(applied, applied); } catch (Exception ignored) {}
                         if (volume < 1f) handler.postDelayed(this, 2000);
                     }
                 };
@@ -454,7 +473,7 @@ public class AlarmActivity extends AppCompatActivity {
         long[] pattern = Prefs.getVibrationPattern(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             VibratorManager vm = (VibratorManager) getSystemService(VIBRATOR_MANAGER_SERVICE);
-            vibrator = vm.getDefaultVibrator();
+            vibrator = (vm != null) ? vm.getDefaultVibrator() : null;
         } else {
             vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         }
@@ -491,6 +510,7 @@ public class AlarmActivity extends AppCompatActivity {
 
     private void scheduleSnooze(int minutes) {
         AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
         Intent i = new Intent(this, SnoozeReceiver.class);
         i.putExtra("percent", value);
         i.putExtra("type", type);

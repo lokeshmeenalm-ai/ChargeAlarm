@@ -55,7 +55,7 @@ public final class LockScreenChartRenderer {
             titlePaint.setColor(Color.WHITE);
             titlePaint.setTextSize(22f * scale);
             titlePaint.setFakeBoldText(true);
-            String title = "⚡ " + percent + "%  •  🌡️ " + String.format(java.util.Locale.US, "%.1f°C", tempC);
+            String title = percent + "%  •  " + String.format(java.util.Locale.US, "%.1f°C", tempC);
             canvas.drawText(title, left, 30f * scale, titlePaint);
 
             Paint etaPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -74,8 +74,8 @@ public final class LockScreenChartRenderer {
             chipTxt.setFakeBoldText(true);
 
             String alarmTxt = alarmActive
-                    ? (hi ? ("🔔 अलार्म सक्रिय (" + targetPct + "%)") : ("🔔 Alarm Active (" + targetPct + "%)"))
-                    : (hi ? "🔕 अलार्म बंद" : "🔕 Alarm Off");
+                    ? (hi ? ("अलार्म सक्रिय (" + targetPct + "%)") : ("Alarm Active (" + targetPct + "%)"))
+                    : (hi ? "अलार्म बंद" : "Alarm Off");
             float aw = chipTxt.measureText(alarmTxt) + 18f * scale;
             RectF aRect = new RectF(left, 39f * scale, left + aw, 63f * scale);
             chipBg.setColor(alarmActive ? 0x3310B981 : 0x2694A3B8);
@@ -84,7 +84,7 @@ public final class LockScreenChartRenderer {
             canvas.drawText(alarmTxt, left + 9f * scale, 55.5f * scale, chipTxt);
 
             float sx = left + aw + 8f * scale;
-            String motionTxt = motionActive ? (hi ? "📱 मोशन ✓" : "📱 Motion ✓") : (hi ? "📱 मोशन ✕" : "📱 Motion ✕");
+            String motionTxt = motionActive ? (hi ? "मोशन: चालू" : "Motion: ON") : (hi ? "मोशन: बंद" : "Motion: OFF");
             float mw = chipTxt.measureText(motionTxt) + 16f * scale;
             RectF mRect = new RectF(sx, 39f * scale, sx + mw, 63f * scale);
             chipBg.setColor(motionActive ? 0x3338BDF8 : 0x1F94A3B8);
@@ -94,8 +94,8 @@ public final class LockScreenChartRenderer {
 
             sx += mw + 8f * scale;
             String theftTxt = antiTheftActive
-                    ? ((lockOnlyActive ? "🔒 " : "") + (hi ? "🚨 एंटी-थेफ्ट ✓" : "🚨 Theft ✓"))
-                    : (hi ? "🚨 एंटी-थेफ्ट ✕" : "🚨 Theft ✕");
+                    ? ((lockOnlyActive ? (hi ? "लॉक • " : "Lock • ") : "") + (hi ? "एंटी-थेफ्ट: चालू" : "Theft: ON"))
+                    : (hi ? "एंटी-थेफ्ट: बंद" : "Theft: OFF");
             float twChip = chipTxt.measureText(theftTxt) + 16f * scale;
             RectF tRect = new RectF(sx, 39f * scale, sx + twChip, 63f * scale);
             chipBg.setColor(antiTheftActive ? 0x33F59E0B : 0x1F94A3B8);

@@ -856,7 +856,7 @@ public class MainActivity extends AppCompatActivity {
                    "Automatically syncs Quiet Hours whenever phone DND or Sleep Mode is active"),
                 Prefs.QUIET_AUTO_SYNC_DND, this::refreshStats);
         addRangePercentSliderRow(rulesCard,
-                tr("🔉 DND / स्लीप मोड अधिकतम अलार्म वॉल्यूम", "🔉 DND / Sleep Mode Max Alarm Volume"),
+                tr("DND / स्लीप मोड अधिकतम अलार्म वॉल्यूम", "DND / Sleep Mode Max Alarm Volume"),
                 Prefs.DND_MAX_VOLUME, 5, 60, 5, 25);
         TextView dndLiveHint = new TextView(this);
         dndLiveHint.setTextSize(11f);
@@ -1442,7 +1442,7 @@ public class MainActivity extends AppCompatActivity {
         monthlyAdv.addView(copyMonthlyBtn);
 
         LinearLayout adviceCard = addCard(histChargingContainer, dp(18), dp(16), dp(14));
-        addCardHeader(adviceCard, tr("💡 स्मार्ट सुझाव पैनल", "💡 Smart Suggestions"),
+        addCardHeader(adviceCard, tr("स्मार्ट सुझाव पैनल", "Smart Suggestions"),
                 tr("आपकी पिछली चार्जिंग आदतों का विश्लेषण", "Personalized insights from your charging history"));
         adviceText = new TextView(this);
         adviceText.setTextSize(13);
@@ -1599,7 +1599,7 @@ public class MainActivity extends AppCompatActivity {
                     refreshStats();
                 });
 
-        MaterialButton customMsgBtn = makePillOutlinedButton(tr("💬 कस्टम प्लग-इन / अनप्लग संदेश", "💬 Custom Plug-in / Unplug Messages"));
+        MaterialButton customMsgBtn = makePillOutlinedButton(tr("कस्टम प्लग-इन / अनप्लग संदेश", "Custom Plug-in / Unplug Messages"));
         customMsgBtn.setOnClickListener(v -> showCustomGreetingsDialog());
         profileCard.addView(customMsgBtn);
 
@@ -2039,7 +2039,7 @@ public class MainActivity extends AppCompatActivity {
         updateRingtoneLabel();
         custCard.addView(ringtoneLabel);
 
-        MaterialButton pickTone = makePillOutlinedButton(tr("🎵 डिफ़ॉल्ट अलार्म टोन चुनें", "🎵 Pick Default Alarm Tone"));
+        MaterialButton pickTone = makePillOutlinedButton(tr("डिफ़ॉल्ट अलार्म टोन चुनें", "Pick Default Alarm Tone"));
         pickTone.setOnClickListener(v -> pickRingtone());
         custCard.addView(pickTone);
 
@@ -2050,7 +2050,7 @@ public class MainActivity extends AppCompatActivity {
         updateVibLabel();
         custCard.addView(vibPatternLabel);
 
-        MaterialButton vibBtn = makePillOutlinedButton(tr("📳 वाइब्रेशन पैटर्न बदलें", "📳 Change Vibration Pattern"));
+        MaterialButton vibBtn = makePillOutlinedButton(tr("वाइब्रेशन पैटर्न बदलें", "Change Vibration Pattern"));
         vibBtn.setOnClickListener(v -> showVibPatternDialog());
         custCard.addView(vibBtn);
 
@@ -2058,7 +2058,7 @@ public class MainActivity extends AppCompatActivity {
         notifBtn.setOnClickListener(v -> openNotificationSettings());
         custCard.addView(notifBtn);
         LinearLayout custAdv = addAdvancedDrawer(custCard);
-        MaterialButton resetDefaultsBtn = makePillOutlinedButton(tr("♻️ सेटिंग्स डिफ़ॉल्ट पर रीसेट करें", "♻️ Reset Settings to Defaults"));
+        MaterialButton resetDefaultsBtn = makePillOutlinedButton(tr("सेटिंग्स डिफ़ॉल्ट पर रीसेट करें", "Reset Settings to Defaults"));
         resetDefaultsBtn.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle(tr("सेटिंग्स रीसेट करें?", "Reset Settings?"))
                 .setMessage(tr("सभी अलार्म व UI सेटिंग्स डिफ़ॉल्ट पर आ जाएँगी। आपकी चार्जिंग हिस्ट्री सुरक्षित रहेगी।",
@@ -2975,18 +2975,18 @@ public class MainActivity extends AppCompatActivity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(12), dp(18), dp(8));
 
-        MaterialButton ringBtn = makePillOutlinedButton(tr("🎵 अलार्म रिंगटोन / आवाज़ चुनें", "🎵 Choose Alarm Ringtone / Sound"));
+        MaterialButton ringBtn = makePillOutlinedButton(tr("अलार्म रिंगटोन / आवाज़ चुनें", "Choose Alarm Ringtone / Sound"));
         ringBtn.setOnClickListener(v -> pickRingtone());
         box.addView(ringBtn);
 
-        MaterialButton vibBtn = makePillOutlinedButton(tr("📳 वाइब्रेशन पैटर्न चुनें", "📳 Choose Vibration Pattern"));
+        MaterialButton vibBtn = makePillOutlinedButton(tr("वाइब्रेशन पैटर्न चुनें", "Choose Vibration Pattern"));
         vibBtn.setOnClickListener(v -> showVibPatternDialog());
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         vlp.topMargin = dp(8);
         box.addView(vibBtn, vlp);
 
-        MaterialButton voiceBtn = makePillOutlinedButton(tr("️ टीटीएस वॉइस सुनकर जाँचें", "️ Test TTS Voice & Tone"));
+        MaterialButton voiceBtn = makePillOutlinedButton(tr("टीटीएस वॉइस सुनकर जाँचें", "Test TTS Voice & Tone"));
         voiceBtn.setOnClickListener(v -> VoiceGuideManager.speakNow(this,
                 tr("चार्ज अलार्म नोटिफिकेशन और आवाज़ पूरी तरह सक्रिय है।",
                    "ChargeAlarm notification sound and voice alert are active.")));
@@ -3418,8 +3418,8 @@ public class MainActivity extends AppCompatActivity {
                             CloudBackupManager.BackupResult res = CloudBackupManager.createLocalBackupFile(this, "Local");
                             updateCloudBackupStatusLabel();
                             Toast.makeText(this,
-                                    tr("✅ लोकल बैकअप सेव हुआ: " + res.file.getName() + " (" + res.itemCount + " आइटम)",
-                                       "✅ Local backup saved: " + res.file.getName() + " (" + res.itemCount + " items)"),
+                                    tr("लोकल बैकअप सेव हुआ: " + res.file.getName() + " (" + res.itemCount + " आइटम)",
+                                       "Local backup saved: " + res.file.getName() + " (" + res.itemCount + " items)"),
                                     Toast.LENGTH_LONG).show();
                         } catch (Exception e) {
                             Toast.makeText(this, tr("बैकअप विफल: " + e.getMessage(), "Backup failed: " + e.getMessage()), Toast.LENGTH_LONG).show();
@@ -4451,34 +4451,6 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
-    private void updateCustomAlertModeLabel() {
-        if (customAlertModeLabel == null) return;
-        int m = prefs.getInt(Prefs.CUSTOM_ALERT_MODE, 0);
-        String modeText = m == 1
-                ? tr("केवल अलार्म साउंड", "Alarm Sound Only")
-                : (m == 2 ? tr("केवल वॉइस अनाउंसमेंट", "Voice Announcement Only")
-                : tr("दोनों (अलार्म + वॉइस)", "Both (Alarm + Voice)"));
-        customAlertModeLabel.setText(tr("चुना गया अलर्ट प्रकार: ", "Selected Alert Type: ") + modeText);
-    }
-
-    private void showCustomAlertModeDialog() {
-        String[] opts = new String[]{
-                tr("दोनों (अलार्म + वॉइस)", "Both (Alarm + Voice)"),
-                tr("केवल अलार्म साउंड", "Alarm Sound Only"),
-                tr("केवल वॉइस अनाउंसमेंट", "Voice Announcement Only")
-        };
-        int cur = prefs.getInt(Prefs.CUSTOM_ALERT_MODE, 0);
-        new AlertDialog.Builder(this)
-                .setTitle(tr("कस्टम प्रतिशत अलर्ट प्रकार", "Custom % Alert Type"))
-                .setSingleChoiceItems(opts, cur, (d, which) -> {
-                    prefs.edit().putInt(Prefs.CUSTOM_ALERT_MODE, which).apply();
-                    updateCustomAlertModeLabel();
-                    d.dismiss();
-                })
-                .setNegativeButton(tr("रद्द करें", "Cancel"), null)
-                .show();
-    }
-
     private void renderIntruderLogs() {
         if (intruderLogContainer == null || intruderCountPill == null) return;
         try {
@@ -4915,7 +4887,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
-                Toast.makeText(this, tr("बैटरी ऑप्टिमाइज़ेशन पहले से बंद है ✅", "Battery optimization is already disabled ✅"), Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, tr("बैटरी ऑप्टिमाइज़ेशन पहले से बंद है", "Battery optimization is already disabled"), Toast.LENGTH_SHORT).show();
                 return;
             }
         } catch (Exception ignored) {}

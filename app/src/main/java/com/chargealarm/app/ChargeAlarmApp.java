@@ -31,10 +31,12 @@ public class ChargeAlarmApp extends Application {
                                     .apply();
                             MainActivity.markScreenLocked();
                             VoiceAnnouncer.stopSpeaking();
+                            VoiceGuideManager.stop();
                         } catch (Throwable ignored) {}
                     } else if (Intent.ACTION_USER_PRESENT.equals(act)) {
                         try {
                             VoiceAnnouncer.stopSpeaking();
+                            VoiceGuideManager.stop();
                             AlarmActivity.dismissActiveIfAny();
                             BatteryMonitorService.stopActiveAlarmOnUnlock(context);
                         } catch (Throwable ignored) {}
@@ -71,7 +73,7 @@ public class ChargeAlarmApp extends Application {
     private String buildCrashReport(Thread thread, Throwable throwable) {
         StringWriter sw = new StringWriter();
         PrintWriter pw = new PrintWriter(sw);
-        pw.println("ChargeAlarm v26.0 Crash Report");
+        pw.println("ChargeAlarm v26.1 Crash Report");
         pw.println("Time: " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()));
         pw.println("Device: " + Build.MANUFACTURER + " " + Build.MODEL + " (SDK " + Build.VERSION.SDK_INT + ")");
         pw.println("Thread: " + (thread != null ? thread.getName() : "unknown"));

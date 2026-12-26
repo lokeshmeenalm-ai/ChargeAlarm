@@ -68,10 +68,17 @@ public class ChargerTriggerJobService extends JobService {
                         .apply();
             }
 
+            // Reset per-session flags (matches PowerReceiver so Auto-Disarm re-arms on plug-in)
+            Prefs.get(this).edit()
+                    .putBoolean(Prefs.LOW_BATTERY_ALERTED, false)
+                    .putInt(Prefs.LAST_STANDBY_PCT, -1)
+                    .putBoolean(Prefs.SECURITY_DISARMED_SESSION, false)
+                    .apply();
+
             // Start Foreground Monitoring Service immediately
             Intent s = new Intent(this, BatteryMonitorService.class);
             s.setAction(BatteryMonitorService.ACTION_START);
-            ContextCompat.startForegroundService(this, s);
+            try { ContextCompat.startForegroundService(this, s); } catch (Throwable ignored) {}
 
             // Auto-open UI if enabled & overlay permission granted
             if (Prefs.get(this).getBoolean(Prefs.AUTO_OPEN_ON_PLUG, true)

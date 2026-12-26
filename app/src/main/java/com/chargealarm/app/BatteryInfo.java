@@ -54,8 +54,12 @@ public class BatteryInfo {
             BatteryManager bm = (BatteryManager) ctx.getSystemService(Context.BATTERY_SERVICE);
             if (bm != null) {
                 int rawCurr = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
-                if (rawCurr != Integer.MIN_VALUE) {
-                    b.currentNowMa = Math.abs(rawCurr / 1000);
+                if (rawCurr == Integer.MIN_VALUE || rawCurr == 0) {
+                    rawCurr = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE);
+                }
+                if (rawCurr != Integer.MIN_VALUE && rawCurr != 0) {
+                    int absCurr = Math.abs(rawCurr);
+                    b.currentNowMa = (absCurr >= 15000) ? (absCurr / 1000) : absCurr;
                 }
                 long cc = bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER);
                 if (cc != Long.MIN_VALUE && cc > 0) {
@@ -84,13 +88,14 @@ public class BatteryInfo {
         if (plugged == BatteryManager.BATTERY_PLUGGED_AC) return "AC Adapter";
         if (plugged == BatteryManager.BATTERY_PLUGGED_USB) return "USB Port";
         if (plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS) return "Wireless";
+        if (android.os.Build.VERSION.SDK_INT >= 33 && plugged == BatteryManager.BATTERY_PLUGGED_DOCK) return "Dock";
         return "Unplugged";
     }
 
     public String speedLabel() {
         if (!charging) return "Idle";
-        if (wattageW >= 25.0) return "⚡ Super Fast";
-        if (wattageW >= 12.0) return "⚡ Fast Charge";
+        if (wattageW >= 25.0) return "Super Fast";
+        if (wattageW >= 12.0) return "Fast Charge";
         if (wattageW >= 5.0 || currentNowMa >= 1000) return "Normal";
         if (currentNowMa > 0) return "Slow Cable";
         return "Charging";
