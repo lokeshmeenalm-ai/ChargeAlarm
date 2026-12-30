@@ -73,6 +73,17 @@ public final class SettingsSearchEngine {
         KEYWORD_BANK.put(Prefs.AUTO_DISARM_ON_TARGET, "auto disarm target full charge stop security alarm antitheft motion public guard chori band hatana टारगेट फुल सुरक्षा अलर्ट ऑटो बंद एंटी थेफ्ट मोशन");
         KEYWORD_BANK.put(Prefs.PUBLIC_GUARD_ACTIVE, "public guard mode outdoor bahar safety security antitheft motion chori quick settings tile notification shade पब्लिक गार्ड मोड बाहरी सुरक्षा एंटी थेफ्ट मोशन क्विक सेटिंग्स टाइल");
         KEYWORD_BANK.put(Prefs.THEME_MODE, "theme mode system light dark night appearance color थीम मोड सिस्टम लाइट डार्क");
+        KEYWORD_BANK.put(Prefs.AUTO_OPEN_MODE, "auto open mode lock screen background popup interrupt game call payment ऑटो ओपन लॉक स्क्रीन बैकग्राउंड");
+        KEYWORD_BANK.put(Prefs.MEDIA_AUDIO_MODE, "media ducking video youtube music reels game audio etiquette silent मीडिया डकिंग वीडियो ऑडियो");
+        KEYWORD_BANK.put(Prefs.SILENT_RESPECT_GENERAL_ALERTS, "silent mode vibrate general alerts quiet respect साइलेंट वाइब्रेट सामान्य अलर्ट");
+        KEYWORD_BANK.put(Prefs.SESSION_MUTED, "mute this session pause silence shant म्यूट सेशन शांत");
+        KEYWORD_BANK.put(Prefs.TEST_SAFE_VOLUME, "test safe volume low preview office night टेस्ट कम आवाज़ सुरक्षित प्रीव्यू");
+        KEYWORD_BANK.put(Prefs.MOTION_GRACE_SECONDS, "motion grace delay countdown false alarm vibration filter मोशन ग्रेस डिले काउंटडाउन");
+        KEYWORD_BANK.put(Prefs.SLIDER_LOCK_MODE, "slider lock hold to unlock home target all off स्लाइडर लॉक होल्ड अनलॉक");
+        KEYWORD_BANK.put(Prefs.INTRUDER_WRONG_LIMIT, "intruder selfie wrong pin attempt limit threshold इंट्रूडर सेल्फी गलत प्रयास सीमा");
+        KEYWORD_BANK.put(Prefs.INTRUDER_AUTO_CLEAN_DAYS, "intruder selfie auto cleanup delete old days 7 30 never ऑटो क्लीनअप पुरानी सेल्फी");
+        KEYWORD_BANK.put(Prefs.APP_LOCK_TIMEOUT_MODE, "app lock relock timeout immediate 1 min 5 min device lock ऐप लॉक री-लॉक समय");
+        KEYWORD_BANK.put(Prefs.ACTIVE_PROFILE_PRESET, "preset home mode public travel night quiet custom profile प्रीसेट होम मोड पब्लिक नाइट कस्टम");
         KEYWORD_BANK.put(Prefs.ANTITHEFT_GRACE_SECONDS, "grace period delay unplug pin seconds samay");
         KEYWORD_BANK.put(Prefs.USE_DEVICE_LOCK, "fingerprint biometric pin unlock phone lock antitheft");
         KEYWORD_BANK.put(Prefs.SMART_NIGHT_LIMIT, "smart night limit raat sleep 80% overnight");

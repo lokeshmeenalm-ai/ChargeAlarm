@@ -892,8 +892,18 @@ public class MainActivity extends AppCompatActivity {
         addSwitchRow(smartCard, tr("रिपीट रिमाइंडर", "Repeat Reminder"),
                 tr("चार्जर न हटाने पर तय अंतराल पर दोबारा याद दिलाए", "Politely remind again until unplugged"), Prefs.REPEAT_REMINDER_ENABLED, null);
         addSliderRow(smartCard, tr("रिपीट अंतराल", "Repeat Interval"), Prefs.REPEAT_INTERVAL_MIN, 1, 15, 1, tr(" मिनट", " min"));
-        addSwitchRow(smartCard, tr("साइलेंट मोड बाईपास", "Override Silent Mode"),
-                tr("फोन साइलेंट/वाइब्रेट पर होने पर भी पूरा वॉल्यूम", "Ring at full volume even in Silent/Vibrate mode"), Prefs.OVERRIDE_SILENT_MODE, null);
+        addSegmentedOptionRow(smartCard,
+                tr("मीडिया / वीडियो चलते समय व्यवहार", "Media / Video Audio Etiquette"),
+                tr("YouTube, गाने, रील्स या गेम चलते समय अलर्ट कैसे व्यवहार करे", "Choose how alerts behave while music, videos, or games play"),
+                Prefs.MEDIA_AUDIO_MODE,
+                new String[]{tr("ऑडियो डकिंग", "Audio Duck"), tr("साइलेंट केवल", "Silent Only"), tr("सामान्य", "Normal")},
+                new int[]{0, 1, 2}, 0, null);
+        addSwitchRow(smartCard,
+                tr("सामान्य अलर्ट साइलेंट/वाइब्रेट मोड मानें", "Respect Silent Mode for General Alerts"),
+                tr("फ़ोन साइलेंट होने पर प्लग-इन, कस्टम % और स्लो चार्जर अलर्ट चुप रहें", "Keep plug-in, custom %, and slow charger quiet in Silent/Vibrate"),
+                Prefs.SILENT_RESPECT_GENERAL_ALERTS, null);
+        addSwitchRow(smartCard, tr("टारगेट / एंटी-थेफ्ट के लिए साइलेंट बाईपास", "Override Silent (Target / Anti-Theft)"),
+                tr("केवल टारगेट, फुल 100% व सुरक्षा अलार्म साइलेंट मोड में भी बजें", "Allow critical Target, Full 100% & Anti-Theft alarms to bypass Silent"), Prefs.OVERRIDE_SILENT_MODE, null);
 
         // Low Battery Card
         LinearLayout smartAdv = addAdvancedDrawer(smartCard);
@@ -1005,6 +1015,19 @@ public class MainActivity extends AppCompatActivity {
                             Toast.LENGTH_SHORT).show();
                     recreatePreservingState();
                 }));
+        int curPreset = prefs.getInt(Prefs.ACTIVE_PROFILE_PRESET, 0);
+        safetyQuickBar.addView(makeQuickChip(
+                (curPreset == 1 ? "• " : "") + tr("होम मोड", "Home Mode"),
+                v -> applySmartProfilePreset(1)));
+        safetyQuickBar.addView(makeQuickChip(
+                (curPreset == 2 ? "• " : "") + tr("पब्लिक / ट्रैवल", "Public / Travel"),
+                v -> applySmartProfilePreset(2)));
+        safetyQuickBar.addView(makeQuickChip(
+                (curPreset == 3 ? "• " : "") + tr("नाइट / शांत", "Night / Quiet"),
+                v -> applySmartProfilePreset(3)));
+        safetyQuickBar.addView(makeQuickChip(
+                (curPreset == 0 ? "• " : "") + tr("कस्टम", "Custom"),
+                v -> applySmartProfilePreset(0)));
         android.widget.HorizontalScrollView sqHsv = new android.widget.HorizontalScrollView(this);
         sqHsv.setHorizontalScrollBarEnabled(false);
         sqHsv.addView(safetyQuickBar);
@@ -1035,8 +1058,16 @@ public class MainActivity extends AppCompatActivity {
         ramStatusText.setVisibility(prefs.getBoolean(Prefs.DEVELOPER_OPTIONS_ENABLED, false) ? View.VISIBLE : View.GONE);
         autoCard.addView(ramStatusText);
 
-        addSwitchRow(autoCard, tr("चार्जर लगते ही ऑटो-ओपन", "Auto-Open on Plug-in"),
-                tr("चार्जर कनेक्ट होते ही ऐप स्क्रीन खुले", "Open app automatically when plugged in"), Prefs.AUTO_OPEN_ON_PLUG, null);
+        addSegmentedOptionRow(autoCard,
+                tr("चार्जर लगाते ही ऑटो-ओपन मोड", "Auto-Open Mode on Plug-in"),
+                tr("लॉक स्क्रीन केवल चुनने से गेम, कॉल या पेमेंट के बीच रुकावट नहीं आती", "Lock-Screen Only prevents interrupting games, calls, or payments"),
+                Prefs.AUTO_OPEN_MODE,
+                new String[]{tr("केवल लॉक स्क्रीन", "Lock Only"), tr("हमेशा खोलें", "Always"), tr("बैकग्राउंड केवल", "Background")},
+                new int[]{0, 1, 2}, 0, () -> {
+                    int m = prefs.getInt(Prefs.AUTO_OPEN_MODE, 0);
+                    prefs.edit().putBoolean(Prefs.AUTO_OPEN_ON_PLUG, m != 2).apply();
+                    updatePermissionButtons();
+                });
         addSwitchRow(autoCard, tr("चार्जर हटाते ही ऑटो-बंद", "Auto-Close on Unplug"),
                 tr("अनप्लग होते ही ऐप और सर्विस पूरी तरह बंद", "Close app & service immediately on unplug"), Prefs.AUTO_CLOSE_ON_UNPLUG, null);
         addSwitchRow(autoCard, tr("ऑटो बैकग्राउंड टास्क कंट्रोल", "Auto Background Task Control"),
@@ -1061,6 +1092,19 @@ public class MainActivity extends AppCompatActivity {
         battOptBtn = makePillOutlinedButton(tr("बैटरी ऑप्टिमाइज़ेशन बंद करें", "Disable Battery Optimization"));
         battOptBtn.setOnClickListener(v -> openBatterySettings());
         autoCard.addView(battOptBtn);
+
+        TextView remindLaterPerm = new TextView(this);
+        remindLaterPerm.setText(tr("परमिशन बैनर बाद में याद दिलाएँ (7 दिन छिपाएँ)", "Remind me later about permissions (Hide 7 days)"));
+        remindLaterPerm.setTextSize(11.5f);
+        remindLaterPerm.setTextColor(textSub);
+        remindLaterPerm.setGravity(Gravity.CENTER);
+        remindLaterPerm.setPadding(dp(8), dp(6), dp(8), dp(6));
+        remindLaterPerm.setOnClickListener(v -> {
+            prefs.edit().putLong(Prefs.DISMISS_PERM_UNTIL, System.currentTimeMillis() + 7L * 86_400_000L).apply();
+            updatePermissionButtons();
+            Toast.makeText(this, tr("गैर-ज़रूरी परमिशन बैनर 7 दिन के लिए छिपाए गए", "Permission banners snoozed for 7 days"), Toast.LENGTH_SHORT).show();
+        });
+        autoCard.addView(remindLaterPerm);
         LinearLayout autoAdv = addAdvancedDrawer(autoCard);
         addSwitchRow(autoAdv, tr("USB पोर्ट धीमी चार्जिंग सूचना", "USB Port Slow Charging Notice"),
                 tr("कंप्यूटर/USB पोर्ट से चार्ज होने पर तुरंत सूचना दें", "Notify when connected to a slow USB port"),
@@ -1128,9 +1172,18 @@ public class MainActivity extends AppCompatActivity {
                             Toast.LENGTH_SHORT).show();
                     recreatePreservingState();
                 });
-        addSliderRow(safeCard,
-                tr("एंटी-थेफ्ट ग्रेस पीरियड", "Anti-Theft Grace Period"),
-                Prefs.ANTITHEFT_GRACE_SECONDS, 0, 60, 5, "s");
+        addSegmentedOptionRow(safeCard,
+                tr("एंटी-थेफ्ट ग्रेस डिले", "Anti-Theft Grace Delay"),
+                tr("फुल सायरन से पहले हल्की चेतावनी ताकि मालिक अनलॉक कर सके", "Gentle warning pulse before full siren so owner can unlock"),
+                Prefs.ANTITHEFT_GRACE_SECONDS,
+                new String[]{tr("0s (तुरंत)", "0s Now"), "3s", "5s", "10s"},
+                new int[]{0, 3, 5, 10}, 10, null);
+        addSegmentedOptionRow(safeCard,
+                tr("मोशन अलार्म ग्रेस डिले", "Motion Alarm Grace Delay"),
+                tr("कॉल/नोटिफिकेशन वाइब्रेशन फ़िल्टर सक्रिय; फुल सायरन से पहले चेतावनी", "Call/notification vibration filtered; gentle warning before siren"),
+                Prefs.MOTION_GRACE_SECONDS,
+                new String[]{tr("0s (तुरंत)", "0s Now"), "3s", "5s", "10s"},
+                new int[]{0, 3, 5, 10}, 3, null);
         motionSensLabel = new TextView(this);
         motionSensLabel.setTextSize(12.5f);
         motionSensLabel.setTextColor(accentPrimary);
@@ -1182,6 +1235,21 @@ public class MainActivity extends AppCompatActivity {
                             && !IntruderSelfieManager.hasCameraPermission(this)) {
                         ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, 102);
                     }
+                    renderIntruderLogs();
+                });
+        addSegmentedOptionRow(intruderCard,
+                tr("गलत प्रयास सीमा (सेल्फी के लिए)", "Wrong Attempt Threshold (Selfie)"),
+                tr("कितने गलत PIN/लॉक प्रयास के बाद सेल्फी खींची जाए", "Number of failed unlock attempts before taking selfie"),
+                Prefs.INTRUDER_WRONG_LIMIT,
+                new String[]{tr("1 प्रयास", "1 Try"), tr("2 प्रयास", "2 Tries"), tr("3 प्रयास", "3 Tries")},
+                new int[]{1, 2, 3}, 2, null);
+        addSegmentedOptionRow(intruderCard,
+                tr("पुरानी सेल्फी ऑटो-क्लीनअप", "Auto-Cleanup Old Selfies"),
+                tr("तय दिनों के बाद पुरानी सेल्फी अपने आप हट जाएँ", "Automatically delete old intruder photos after set days"),
+                Prefs.INTRUDER_AUTO_CLEAN_DAYS,
+                new String[]{tr("7 दिन", "7 Days"), tr("30 दिन", "30 Days"), tr("कभी नहीं", "Never")},
+                new int[]{7, 30, 0}, 30, () -> {
+                    IntruderSelfieManager.pruneOldEntries(this);
                     renderIntruderLogs();
                 });
         intruderCountPill = new TextView(this);
@@ -1626,8 +1694,21 @@ public class MainActivity extends AppCompatActivity {
                     }
                 });
 
+        addSegmentedOptionRow(profileCard,
+                tr("ऐप लॉक री-लॉक समय", "App Lock Re-Lock Timeout"),
+                tr("ऐप बंद करने के बाद दोबारा लॉक कब लगे", "When App Lock should require unlock again"),
+                Prefs.APP_LOCK_TIMEOUT_MODE,
+                new String[]{tr("डिवाइस लॉक", "Device Lock"), tr("तुरंत", "Immediate"), tr("1 मिनट", "1 Min"), tr("5 मिनट", "5 Min")},
+                new int[]{0, 1, 2, 3}, 0, null);
+        addSegmentedOptionRow(profileCard,
+                tr("स्लाइडर सुरक्षा मोड (Hold-to-Unlock)", "Slider Protection (Hold-to-Unlock)"),
+                tr("केवल होम टारगेट लॉक रखने से अंदर की सेटिंग्स बदलना आसान रहता है", "Home Target Only avoids repeated holds inside settings"),
+                Prefs.SLIDER_LOCK_MODE,
+                new String[]{tr("केवल होम टारगेट", "Home Only"), tr("सभी स्लाइडर", "All Sliders"), tr("बंद", "Off")},
+                new int[]{0, 1, 2}, 0, this::recreatePreservingState);
+
         LinearLayout profAdv = addAdvancedDrawer(profileCard);
-        addIntStepSliderRow(profAdv, tr("ऐप लॉक री-लॉक टाइमर", "App Lock Re-Lock Delay"),
+        addIntStepSliderRow(profAdv, tr("कस्टम री-लॉक सेकंड", "Custom Re-Lock Seconds"),
                 Prefs.APP_LOCK_RELOCK_SEC, 0, 300, 30, 0, "s");
 
         updateProfileSummaryLabel();
@@ -2625,6 +2706,113 @@ public class MainActivity extends AppCompatActivity {
         return box;
     }
 
+    private void addSegmentedOptionRow(LinearLayout parent, String title, String sub, String prefKey,
+                                       String[] labels, int[] values, int defaultVal, Runnable onChange) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(0, dp(8), 0, dp(8));
+
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(13.5f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(textPrimary);
+        wrap.addView(t);
+
+        if (sub != null && !sub.isEmpty()) {
+            TextView s = new TextView(this);
+            s.setText(sub);
+            s.setTextSize(11.5f);
+            s.setTextColor(textSub);
+            s.setPadding(0, dp(2), 0, dp(6));
+            wrap.addView(s);
+        }
+
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setPadding(dp(3), dp(3), dp(3), dp(3));
+        GradientDrawable segBg = new GradientDrawable();
+        segBg.setColor(bgTile);
+        segBg.setCornerRadius(dp(16));
+        seg.setBackground(segBg);
+
+        final TextView[] items = new TextView[labels.length];
+        final Runnable refresh = () -> {
+            int cur = prefs.getInt(prefKey, defaultVal);
+            for (int i = 0; i < labels.length; i++) {
+                boolean active = (cur == values[i]);
+                items[i].setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+                items[i].setTextColor(active ? onPrimaryContainer : textSub);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(13));
+                bg.setColor(active ? primaryContainer : 0x00000000);
+                items[i].setBackground(bg);
+            }
+        };
+
+        for (int i = 0; i < labels.length; i++) {
+            final int chosen = values[i];
+            TextView tv = new TextView(this);
+            tv.setText(labels[i]);
+            tv.setTextSize(11f);
+            tv.setGravity(Gravity.CENTER);
+            tv.setMaxLines(2);
+            tv.setPadding(dp(4), dp(8), dp(4), dp(8));
+            tv.setOnClickListener(v -> {
+                prefs.edit().putInt(prefKey, chosen).apply();
+                refresh.run();
+                if (onChange != null) onChange.run();
+            });
+            items[i] = tv;
+            seg.addView(tv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        }
+        refresh.run();
+        wrap.addView(seg, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        wrap.setTag(new String[]{"SEARCH_ITEM", title, sub != null ? sub : "", prefKey});
+        parent.addView(wrap);
+    }
+
+    private void applySmartProfilePreset(int preset) {
+        SharedPreferences.Editor ed = prefs.edit().putInt(Prefs.ACTIVE_PROFILE_PRESET, preset);
+        if (preset == 1) { // Home / Balanced
+            ed.putBoolean(Prefs.MONITOR_ENABLED, true)
+                    .putBoolean(Prefs.FULL_CHARGE_ALARM, true)
+                    .putInt(Prefs.AUTO_OPEN_MODE, 0)
+                    .putBoolean(Prefs.AUTO_OPEN_ON_PLUG, true)
+                    .putBoolean(Prefs.PUBLIC_GUARD_ACTIVE, false)
+                    .putBoolean(Prefs.ANTITHEFT_ENABLED, false)
+                    .putBoolean(Prefs.MOTION_ALARM_ENABLED, false)
+                    .putBoolean(Prefs.AUTO_DISARM_ON_TARGET, true)
+                    .putInt(Prefs.MEDIA_AUDIO_MODE, 0)
+                    .putBoolean(Prefs.SILENT_RESPECT_GENERAL_ALERTS, true);
+            Toast.makeText(this, tr("होम / संतुलित मोड लागू हुआ", "Home / Balanced preset applied"), Toast.LENGTH_SHORT).show();
+        } else if (preset == 2) { // Public / Travel
+            ed.putBoolean(Prefs.PUBLIC_GUARD_ACTIVE, true)
+                    .putBoolean(Prefs.ANTITHEFT_ENABLED, true)
+                    .putBoolean(Prefs.MOTION_ALARM_ENABLED, true)
+                    .putBoolean(Prefs.GUARD_ONLY_WHEN_LOCKED, true)
+                    .putBoolean(Prefs.INTRUDER_SELFIE_ENABLED, true)
+                    .putBoolean(Prefs.SECURITY_DISARMED_SESSION, false)
+                    .putInt(Prefs.AUTO_OPEN_MODE, 0);
+            Toast.makeText(this, tr("पब्लिक / ट्रैवल मोड सक्रिय (पब्लिक गार्ड + सेल्फी)", "Public / Travel preset active"), Toast.LENGTH_SHORT).show();
+        } else if (preset == 3) { // Night / Quiet
+            ed.putBoolean(Prefs.QUIET_HOURS_ENABLED, true)
+                    .putBoolean(Prefs.SMART_NIGHT_LIMIT, true)
+                    .putInt(Prefs.ALARM_VOLUME, 55)
+                    .putInt(Prefs.AUTO_OPEN_MODE, 2)
+                    .putBoolean(Prefs.AUTO_OPEN_ON_PLUG, false)
+                    .putBoolean(Prefs.PUBLIC_GUARD_ACTIVE, false)
+                    .putBoolean(Prefs.SILENT_RESPECT_GENERAL_ALERTS, true)
+                    .putInt(Prefs.MEDIA_AUDIO_MODE, 1);
+            Toast.makeText(this, tr("नाइट / शांत मोड लागू हुआ (कम आवाज़, कोई पॉप-अप नहीं)", "Night / Quiet preset applied"), Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, tr("कस्टम मोड: आपकी वर्तमान सेटिंग्स सुरक्षित हैं", "Custom Mode: your current settings are preserved"), Toast.LENGTH_SHORT).show();
+        }
+        ed.apply();
+        recreatePreservingState();
+    }
+
     private void addSwitchRow(LinearLayout parent, String title, String sub, String key, Runnable onToggle) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -2714,6 +2902,20 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void attachHoldToUnlock(TextView lockPill, Slider slider, String prefLockKey, boolean persistLock, View... extraControls) {
+        int sliderMode = prefs.getInt(Prefs.SLIDER_LOCK_MODE, 0);
+        boolean shouldProtect = (sliderMode == 1) || (sliderMode == 0 && persistLock);
+        if (!shouldProtect) {
+            lockPill.setVisibility(View.GONE);
+            slider.setEnabled(true);
+            slider.setAlpha(1.0f);
+            if (extraControls != null) {
+                for (View ec : extraControls) {
+                    if (ec != null) { ec.setEnabled(true); ec.setAlpha(1.0f); }
+                }
+            }
+            return;
+        }
+        lockPill.setVisibility(View.VISIBLE);
         final boolean[] isLocked = new boolean[]{
                 persistLock ? prefs.getBoolean(prefLockKey, true) : true
         };
@@ -3029,6 +3231,15 @@ public class MainActivity extends AppCompatActivity {
 
     private void enforceAppLockIfNeeded() {
         if (!prefs.getBoolean(Prefs.APP_LOCK_ENABLED, false)) return;
+        int lockMode = prefs.getInt(Prefs.APP_LOCK_TIMEOUT_MODE, 0);
+        if (lockMode == 2 || lockMode == 3) {
+            long lastBg = prefs.getLong(Prefs.APP_LOCK_LAST_BG_MS, 0L);
+            long limitMs = (lockMode == 2) ? 60_000L : 300_000L;
+            if (lastBg > 0L && (System.currentTimeMillis() - lastBg) >= limitMs) {
+                sessionAppUnlocked = false;
+                prefs.edit().putBoolean(Prefs.APP_LOCK_UNLOCKED_UNTIL_SCREEN_OFF, false).apply();
+            }
+        }
         boolean persistedUnlocked = prefs.getBoolean(Prefs.APP_LOCK_UNLOCKED_UNTIL_SCREEN_OFF, false);
         if (sessionAppUnlocked && persistedUnlocked) return;
         if (persistedUnlocked) {
@@ -3638,6 +3849,12 @@ public class MainActivity extends AppCompatActivity {
         subInfo.setPadding(dp(4), 0, dp(4), dp(12));
         testCenterOverlay.addView(subInfo);
 
+        LinearLayout safeVolCard = addCard(testCenterOverlay, dp(14), dp(8), dp(12));
+        addSwitchRow(safeVolCard,
+                tr("कम आवाज़ में सुरक्षित प्रीव्यू", "Safe Low-Volume Preview"),
+                tr("रात या ऑफिस में टेस्ट करते समय धीमे वॉल्यूम (35%) पर बजाएँ", "Preview alarms gently at 35% volume without full blast"),
+                Prefs.TEST_SAFE_VOLUME, null);
+
         int pct = BatteryInfo.read(this).percent;
         int addedCount = 0;
 
@@ -3776,6 +3993,7 @@ public class MainActivity extends AppCompatActivity {
         Intent a = new Intent(this, AlarmActivity.class);
         a.putExtra("percent", val);
         a.putExtra("type", type);
+        a.putExtra("preview_safe_vol", prefs.getBoolean(Prefs.TEST_SAFE_VOLUME, true));
         startActivity(a);
     }
 
@@ -4392,6 +4610,29 @@ public class MainActivity extends AppCompatActivity {
         if (activeDashPillsRow == null) return;
         try {
             activeDashPillsRow.removeAllViews();
+            boolean isMuted = prefs.getBoolean(Prefs.SESSION_MUTED, false);
+            View mutePill = makeStatusPill(
+                    isMuted ? tr("सेशन म्यूट है (टैप करें)", "Session Muted (Tap)")
+                            : tr("इस सेशन को शांत करें", "Mute This Session"),
+                    isMuted);
+            mutePill.setOnClickListener(v -> {
+                boolean nextMute = !prefs.getBoolean(Prefs.SESSION_MUTED, false);
+                prefs.edit().putBoolean(Prefs.SESSION_MUTED, nextMute).apply();
+                if (nextMute) {
+                    VoiceAnnouncer.stopSpeaking();
+                    try {
+                        Intent stopI = new Intent(this, BatteryMonitorService.class);
+                        stopI.setAction(BatteryMonitorService.ACTION_STOP_ALARM);
+                        startService(stopI);
+                    } catch (Exception ignored) {}
+                }
+                Toast.makeText(this,
+                        nextMute ? tr("यह चार्जिंग सेशन शांत (Mute) कर दिया गया", "Alerts muted for this charging session")
+                                 : tr("इस सेशन के अलर्ट फिर से चालू हो गए", "Session alerts unmuted"),
+                        Toast.LENGTH_SHORT).show();
+                refreshStats();
+            });
+            activeDashPillsRow.addView(mutePill);
             if (prefs.getBoolean(Prefs.MONITOR_ENABLED, true)) {
                 activeDashPillsRow.addView(makeStatusPill(tr("टारगेट ", "Target ") + Prefs.effectiveTargetPercent(this) + "%", true));
             }
@@ -4696,6 +4937,13 @@ public class MainActivity extends AppCompatActivity {
         super.onPause();
         handler.removeCallbacksAndMessages(null);
         VoiceGuideManager.stop();
+        if (prefs != null && prefs.getBoolean(Prefs.APP_LOCK_ENABLED, false)) {
+            prefs.edit().putLong(Prefs.APP_LOCK_LAST_BG_MS, System.currentTimeMillis()).apply();
+            if (prefs.getInt(Prefs.APP_LOCK_TIMEOUT_MODE, 0) == 1) {
+                sessionAppUnlocked = false;
+                prefs.edit().putBoolean(Prefs.APP_LOCK_UNLOCKED_UNTIL_SCREEN_OFF, false).apply();
+            }
+        }
     }
 
     private String formatMins(int m) {
@@ -4827,7 +5075,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void updatePermissionButtons() {
+        boolean permSnoozed = System.currentTimeMillis() < prefs.getLong(Prefs.DISMISS_PERM_UNTIL, 0L);
+        int autoMode = prefs.getInt(Prefs.AUTO_OPEN_MODE, 0);
         if (overlayBtn != null) {
+            boolean needOverlay = (autoMode != 2) && !PowerReceiver.canAutoLaunch(this);
+            overlayBtn.setVisibility((needOverlay && !permSnoozed) ? View.VISIBLE : View.GONE);
             if (PowerReceiver.canAutoLaunch(this)) {
                 overlayBtn.setText(tr("✓ ऑटो-ओपन परमिशन चालू है", "✓ Auto-Open on Plug-in Ready"));
                 overlayBtn.setTextColor(ACCENT_GREEN);
@@ -4838,7 +5090,9 @@ public class MainActivity extends AppCompatActivity {
         }
         if (battOptBtn != null) {
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-            if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) {
+            boolean exempted = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+            battOptBtn.setVisibility((!exempted && !permSnoozed) ? View.VISIBLE : View.GONE);
+            if (exempted) {
                 battOptBtn.setText(tr("✓ बैटरी ऑप्टिमाइज़ेशन बंद है", "✓ Battery Optimization Exempted"));
                 battOptBtn.setTextColor(ACCENT_GREEN);
             } else {

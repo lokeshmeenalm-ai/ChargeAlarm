@@ -73,6 +73,7 @@ public class ChargerTriggerJobService extends JobService {
                     .putBoolean(Prefs.LOW_BATTERY_ALERTED, false)
                     .putInt(Prefs.LAST_STANDBY_PCT, -1)
                     .putBoolean(Prefs.SECURITY_DISARMED_SESSION, false)
+                    .putBoolean(Prefs.SESSION_MUTED, false)
                     .apply();
 
             // Start Foreground Monitoring Service immediately
@@ -81,8 +82,7 @@ public class ChargerTriggerJobService extends JobService {
             try { ContextCompat.startForegroundService(this, s); } catch (Throwable ignored) {}
 
             // Auto-open UI if enabled & overlay permission granted
-            if (Prefs.get(this).getBoolean(Prefs.AUTO_OPEN_ON_PLUG, true)
-                    && PowerReceiver.canAutoLaunch(this)) {
+            if (Prefs.shouldAutoOpenNow(this) && PowerReceiver.canAutoLaunch(this)) {
                 Intent ui = new Intent(this, MainActivity.class);
                 ui.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 ui.putExtra("from_charger", true);

@@ -10,8 +10,8 @@ android {
         applicationId 'com.chargealarm.app'
         minSdk 23
         targetSdk 35
-        versionCode 38
-        versionName '26.1'
+        versionCode 39
+        versionName '27.0'
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a'
         }

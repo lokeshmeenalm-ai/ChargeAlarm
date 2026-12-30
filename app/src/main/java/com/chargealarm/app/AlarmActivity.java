@@ -64,6 +64,8 @@ public class AlarmActivity extends AppCompatActivity {
     private int value;
     private String type;
     private boolean quietMode;
+    private boolean safePreviewVol;
+    private int wrongPinAttempts = 0;
     private boolean startedWhileLocked;
     private boolean unlockReceiverRegistered;
 
@@ -118,6 +120,7 @@ public class AlarmActivity extends AppCompatActivity {
         value = getIntent().getIntExtra("percent", 100);
         type = getIntent().getStringExtra("type");
         quietMode = getIntent().getBooleanExtra("quiet", false);
+        safePreviewVol = getIntent().getBooleanExtra("preview_safe_vol", false);
         if (type == null) type = "charge";
 
         boolean handledBySvc = getIntent() != null && getIntent().getBooleanExtra("handled_by_service", false);
@@ -290,8 +293,12 @@ public class AlarmActivity extends AppCompatActivity {
                     }
                     finish();
                 } else {
+                wrongPinAttempts++;
                 try { new ChargeHistoryStore(this).addSecurityAlert("wrong_pin", BatteryInfo.read(this).percent); } catch (Exception ignored) {}
-                IntruderSelfieManager.captureSilently(this, "गलत PIN प्रयास", "Wrong PIN attempt");
+                int selfieLimit = Math.max(1, Prefs.get(this).getInt(Prefs.INTRUDER_WRONG_LIMIT, 2));
+                if (wrongPinAttempts >= selfieLimit) {
+                    IntruderSelfieManager.captureSilently(this, "गलत PIN प्रयास (" + wrongPinAttempts + ")", "Wrong PIN attempt #" + wrongPinAttempts);
+                }
                     Toast.makeText(this, hi ? "गलत PIN! फिर से प्रयास करें" : "Wrong PIN! Try again", Toast.LENGTH_SHORT).show();
                 }
             });
@@ -341,8 +348,12 @@ public class AlarmActivity extends AppCompatActivity {
                         }
                         @Override
                         public void onAuthenticationFailed() {
-                            IntruderSelfieManager.captureSilently(AlarmActivity.this,
-                                    "गलत बायोमेट्रिक / लॉक प्रयास", "Failed device unlock attempt");
+                            wrongPinAttempts++;
+                            int selfieLimit = Math.max(1, Prefs.get(AlarmActivity.this).getInt(Prefs.INTRUDER_WRONG_LIMIT, 2));
+                            if (wrongPinAttempts >= selfieLimit) {
+                                IntruderSelfieManager.captureSilently(AlarmActivity.this,
+                                        "गलत बायोमेट्रिक / लॉक प्रयास", "Failed device unlock attempt");
+                            }
                         }
                         @Override
                         public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
@@ -382,7 +393,7 @@ public class AlarmActivity extends AppCompatActivity {
                 final String msg = VoiceAnnouncer.alarmSpokenText(this, type, value);
                 final Bundle params = new Bundle();
                 params.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM);
-                params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Prefs.getEffectiveVoiceVolumeFloat(AlarmActivity.this));
+                params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, safePreviewVol ? Math.min(0.38f, Prefs.getEffectiveVoiceVolumeFloat(AlarmActivity.this)) : Prefs.getEffectiveVoiceVolumeFloat(AlarmActivity.this));
                 if (player != null) {
                     try {
                         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
@@ -425,7 +436,7 @@ public class AlarmActivity extends AppCompatActivity {
             boolean forceSpeaker = Prefs.get(this).getBoolean(Prefs.FORCE_SPEAKER_ENABLED, true);
             AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
             boolean thermalBoost = "temp".equals(type) && Prefs.get(this).getBoolean(Prefs.THERMAL_FORCE_MAX_VOL, true);
-            if (am != null && (thermalBoost || Prefs.get(this).getBoolean(Prefs.OVERRIDE_SILENT_MODE, true))) {
+            if (!safePreviewVol && am != null && (thermalBoost || Prefs.get(this).getBoolean(Prefs.OVERRIDE_SILENT_MODE, true))) {
                 am.setStreamVolume(AudioManager.STREAM_ALARM,
                         am.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
             }
@@ -450,18 +461,22 @@ public class AlarmActivity extends AppCompatActivity {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             player.setLooping(true);
 
-            boolean rising = Prefs.get(this).getBoolean(Prefs.RISING_VOLUME, true);
+            final float maxCap = safePreviewVol ? 0.35f : 1.0f;
+            boolean rising = !safePreviewVol && Prefs.get(this).getBoolean(Prefs.RISING_VOLUME, true);
             if (rising) {
                 player.setVolume(volume, volume);
                 volumeUp = new Runnable() {
                     @Override public void run() {
-                        volume = Math.min(1f, volume + 0.1f);
+                        volume = Math.min(maxCap, volume + 0.1f);
                         float applied = ttsDucking ? (volume * 0.28f) : volume;
                         try { if (player != null) player.setVolume(applied, applied); } catch (Exception ignored) {}
-                        if (volume < 1f) handler.postDelayed(this, 2000);
+                        if (volume < maxCap) handler.postDelayed(this, 2000);
                     }
                 };
                 handler.postDelayed(volumeUp, 2000);
+            } else if (safePreviewVol) {
+                volume = maxCap;
+                player.setVolume(maxCap, maxCap);
             }
             player.prepare();
             player.start();

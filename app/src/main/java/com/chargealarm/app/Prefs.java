@@ -137,6 +137,19 @@ public class Prefs {
     public static final String FORCE_SPEAKER_ENABLED = "force_speaker_enabled";
     public static final String ALARM_RINGTONE_URI = "alarm_ringtone_uri";
     public static final String AUTO_OPEN_ON_PLUG = "auto_open_on_plug";
+    public static final String AUTO_OPEN_MODE = "auto_open_mode"; // 0=Lock-Screen Only (Default), 1=Always, 2=Background Only
+    public static final String MEDIA_AUDIO_MODE = "media_audio_mode"; // 0=Audio Ducking (Default), 1=Silent Notif Only, 2=Speak Normally
+    public static final String SILENT_RESPECT_GENERAL_ALERTS = "silent_respect_general_alerts";
+    public static final String SESSION_MUTED = "session_muted";
+    public static final String TEST_SAFE_VOLUME = "test_safe_volume";
+    public static final String MOTION_GRACE_SECONDS = "motion_grace_seconds";
+    public static final String SLIDER_LOCK_MODE = "slider_lock_mode"; // 0=Home Target Only (Default), 1=All Sliders, 2=Off
+    public static final String INTRUDER_WRONG_LIMIT = "intruder_wrong_limit"; // 1, 2, or 3
+    public static final String INTRUDER_AUTO_CLEAN_DAYS = "intruder_auto_clean_days"; // 7, 30, or 0 (Never)
+    public static final String APP_LOCK_TIMEOUT_MODE = "app_lock_timeout_mode"; // 0=Device Lock Only, 1=Immediate, 2=1m, 3=5m
+    public static final String APP_LOCK_LAST_BG_MS = "app_lock_last_bg_ms";
+    public static final String DISMISS_PERM_UNTIL = "dismiss_perm_until";
+    public static final String ACTIVE_PROFILE_PRESET = "active_profile_preset"; // 0=Custom, 1=Home, 2=Public, 3=Night
     public static final String AUTO_CLOSE_ON_UNPLUG = "auto_close_on_unplug";
     public static final String APP_LANG = "app_lang";
     public static final String DARK_MODE = "dark_mode";
@@ -222,6 +235,17 @@ public class Prefs {
         if (!p.contains(FORCE_SPEAKER_ENABLED)) e.putBoolean(FORCE_SPEAKER_ENABLED, true);
         if (!p.contains(ALARM_RINGTONE_URI)) e.putString(ALARM_RINGTONE_URI, "");
         if (!p.contains(AUTO_OPEN_ON_PLUG)) e.putBoolean(AUTO_OPEN_ON_PLUG, true);
+        if (!p.contains(AUTO_OPEN_MODE)) e.putInt(AUTO_OPEN_MODE, p.getBoolean(AUTO_OPEN_ON_PLUG, true) ? 0 : 2);
+        if (!p.contains(MEDIA_AUDIO_MODE)) e.putInt(MEDIA_AUDIO_MODE, 0);
+        if (!p.contains(SILENT_RESPECT_GENERAL_ALERTS)) e.putBoolean(SILENT_RESPECT_GENERAL_ALERTS, true);
+        if (!p.contains(SESSION_MUTED)) e.putBoolean(SESSION_MUTED, false);
+        if (!p.contains(TEST_SAFE_VOLUME)) e.putBoolean(TEST_SAFE_VOLUME, true);
+        if (!p.contains(MOTION_GRACE_SECONDS)) e.putInt(MOTION_GRACE_SECONDS, 3);
+        if (!p.contains(SLIDER_LOCK_MODE)) e.putInt(SLIDER_LOCK_MODE, 0);
+        if (!p.contains(INTRUDER_WRONG_LIMIT)) e.putInt(INTRUDER_WRONG_LIMIT, 2);
+        if (!p.contains(INTRUDER_AUTO_CLEAN_DAYS)) e.putInt(INTRUDER_AUTO_CLEAN_DAYS, 30);
+        if (!p.contains(APP_LOCK_TIMEOUT_MODE)) e.putInt(APP_LOCK_TIMEOUT_MODE, 0);
+        if (!p.contains(ACTIVE_PROFILE_PRESET)) e.putInt(ACTIVE_PROFILE_PRESET, 0);
         if (!p.contains(AUTO_CLOSE_ON_UNPLUG)) e.putBoolean(AUTO_CLOSE_ON_UNPLUG, true);
         if (!p.contains(APP_LANG)) e.putString(APP_LANG, "hi");
         if (!p.contains(DARK_MODE)) e.putBoolean(DARK_MODE, true);
@@ -386,6 +410,38 @@ public class Prefs {
         if (mode == ALERT_MODE_ALARM_ONLY) return hi ? "केवल अलार्म" : "Alarm Only";
         if (mode == ALERT_MODE_TTS_ONLY) return hi ? "केवल TTS" : "TTS Only";
         return hi ? "दोनों (अलार्म + TTS)" : "Both (Alarm + TTS)";
+    }
+
+    public static boolean shouldAutoOpenNow(Context c) {
+        if (c == null) return false;
+        SharedPreferences p = get(c);
+        int mode = p.getInt(AUTO_OPEN_MODE, p.getBoolean(AUTO_OPEN_ON_PLUG, true) ? 0 : 2);
+        if (mode == 2) return false; // Background monitor only
+        if (mode == 0) return isDeviceLocked(c); // Lock-screen only (Smart Default)
+        return true; // Always open
+    }
+
+    public static boolean isMediaPlaying(Context c) {
+        if (c == null) return false;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) c.getApplicationContext()
+                    .getSystemService(Context.AUDIO_SERVICE);
+            return am != null && am.isMusicActive();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isGeneralAlertSilencedByRinger(Context c) {
+        if (c == null) return false;
+        if (!get(c).getBoolean(SILENT_RESPECT_GENERAL_ALERTS, true)) return false;
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) c.getApplicationContext()
+                    .getSystemService(Context.AUDIO_SERVICE);
+            return am != null && am.getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public static boolean shouldSilenceForCall(Context c) {

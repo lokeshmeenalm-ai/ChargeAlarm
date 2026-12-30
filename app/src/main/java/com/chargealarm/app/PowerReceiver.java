@@ -34,14 +34,14 @@ public class PowerReceiver extends BroadcastReceiver {
                     .putBoolean(Prefs.LOW_BATTERY_ALERTED, false)
                     .putInt(Prefs.LAST_STANDBY_PCT, -1)
                     .putBoolean(Prefs.SECURITY_DISARMED_SESSION, false)
+                    .putBoolean(Prefs.SESSION_MUTED, false)
                     .apply();
 
             Intent s = new Intent(context, BatteryMonitorService.class);
             s.setAction(BatteryMonitorService.ACTION_START);
             try { ContextCompat.startForegroundService(context, s); } catch (Throwable ignored) {}
 
-            boolean autoOpen = Prefs.get(context).getBoolean(Prefs.AUTO_OPEN_ON_PLUG, true);
-            if (autoOpen && canAutoLaunch(context)) {
+            if (Prefs.shouldAutoOpenNow(context) && canAutoLaunch(context)) {
                 Intent open = new Intent(context, MainActivity.class);
                 open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 open.putExtra("from_charger", true);
@@ -65,7 +65,9 @@ public class PowerReceiver extends BroadcastReceiver {
                 Prefs.get(context).edit().putBoolean(Prefs.SERVICE_RUNNING, false).apply();
 
                 if (Prefs.get(context).getBoolean(Prefs.PLUG_VOICE_ENABLED, true)
-                        && !Prefs.isQuietNow(context)) {
+                        && !Prefs.isQuietNow(context)
+                        && !Prefs.get(context).getBoolean(Prefs.SESSION_MUTED, false)
+                        && !Prefs.isGeneralAlertSilencedByRinger(context)) {
                     VoiceAnnouncer.speakOnce(context, VoiceAnnouncer.disconnectedText(context));
                 }
 

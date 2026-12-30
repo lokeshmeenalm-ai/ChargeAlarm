@@ -248,7 +248,36 @@ public final class IntruderSelfieManager {
         }
     }
 
+    public static synchronized void pruneOldEntries(Context ctx) {
+        if (ctx == null) return;
+        try {
+            int days = Prefs.get(ctx).getInt(Prefs.INTRUDER_AUTO_CLEAN_DAYS, 30);
+            if (days <= 0) return;
+            long cutoff = System.currentTimeMillis() - (days * 86_400_000L);
+            SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            JSONArray oldArr = new JSONArray(sp.getString(KEY_ENTRIES, "[]"));
+            JSONArray kept = new JSONArray();
+            boolean changed = false;
+            for (int i = 0; i < oldArr.length(); i++) {
+                JSONObject o = oldArr.optJSONObject(i);
+                if (o == null) continue;
+                long ts = o.optLong("ts", 0L);
+                if (ts > 0L && ts < cutoff) {
+                    String path = o.optString("file", "");
+                    if (!path.isEmpty()) {
+                        try { new File(path).delete(); } catch (Exception ignored) {}
+                    }
+                    changed = true;
+                } else {
+                    kept.put(o);
+                }
+            }
+            if (changed) sp.edit().putString(KEY_ENTRIES, kept.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
     public static List<Entry> getEntries(Context ctx) {
+        pruneOldEntries(ctx);
         List<Entry> list = new ArrayList<>();
         try {
             SharedPreferences sp = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);

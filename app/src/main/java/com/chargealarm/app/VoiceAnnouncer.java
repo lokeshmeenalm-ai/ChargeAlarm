@@ -16,6 +16,8 @@ import java.util.Set;
 public class VoiceAnnouncer {
 
     private static volatile TextToSpeech activeEngine;
+    private static volatile android.media.AudioManager activeAudioManager;
+    private static volatile android.media.AudioFocusRequest activeDuckRequest;
     private static volatile long speakSessionId = 0L;
     private static final Handler activeHandler = new Handler(Looper.getMainLooper());
 
@@ -71,7 +73,11 @@ public class VoiceAnnouncer {
     public static void speakOnce(Context context, String text) {
         if (context == null || text == null || text.isEmpty()) return;
         if (Prefs.shouldSilenceForCall(context)) return;
+        if (Prefs.get(context).getBoolean(Prefs.SESSION_MUTED, false)) return;
         if (!Prefs.get(context).getBoolean(Prefs.VOICE_ANNOUNCE_ENABLED, true)) return;
+        if (Prefs.isMediaPlaying(context) && Prefs.get(context).getInt(Prefs.MEDIA_AUDIO_MODE, 0) == 1) {
+            return; // Media Guard: Silent Notification Only
+        }
         speakForce(context, text);
     }
 
@@ -110,6 +116,24 @@ public class VoiceAnnouncer {
                         safeShutdown(engine);
                     }
                 });
+                try {
+                    if (Prefs.isMediaPlaying(appCtx) && Prefs.get(appCtx).getInt(Prefs.MEDIA_AUDIO_MODE, 0) == 0) {
+                        android.media.AudioManager am = (android.media.AudioManager) appCtx.getSystemService(Context.AUDIO_SERVICE);
+                        if (am != null) {
+                            activeAudioManager = am;
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                android.media.AudioFocusRequest req = new android.media.AudioFocusRequest.Builder(
+                                        android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                                        .setAudioAttributes(new AudioAttributes.Builder()
+                                                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                                        .build();
+                                activeDuckRequest = req;
+                                am.requestAudioFocus(req);
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {}
                 engine.speak(text, TextToSpeech.QUEUE_FLUSH, volumeBundle(appCtx), "ca_once_" + System.currentTimeMillis());
                 activeHandler.postDelayed(() -> {
                     if (activeEngine == engine) activeEngine = null;
@@ -128,6 +152,13 @@ public class VoiceAnnouncer {
     }
     
     private static void safeShutdown(TextToSpeech engine) {
+        try {
+            if (activeAudioManager != null && activeDuckRequest != null
+                    && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                activeAudioManager.abandonAudioFocusRequest(activeDuckRequest);
+                activeDuckRequest = null;
+            }
+        } catch (Throwable ignored) {}
         try {
             if (engine != null) {
                 engine.stop();
